@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adLibraryLinks } from "../src/client/adLinks";
+import { adLibraryLinks, adTagSummary } from "../src/client/adLinks";
 
 describe("adLibraryLinks", () => {
   it("google link searches by bare domain", () => {
@@ -37,5 +37,18 @@ describe("adLibraryLinks", () => {
 
   it("meta link still works with no website", () => {
     expect(adLibraryLinks({ name: "Acme", website_url: null }).meta).not.toBe("");
+  });
+});
+
+describe("adTagSummary", () => {
+  it("is null when the site was not checked or has no tags", () => {
+    expect(adTagSummary(null)).toBeNull();
+    expect(adTagSummary([])).toBeNull();
+  });
+
+  it("joins tag labels in the order given", () => {
+    expect(adTagSummary(["meta_pixel"])).toBe("Meta Pixel");
+    expect(adTagSummary(["google_ads", "meta_pixel"])).toBe("Google Ads, Meta Pixel");
+    expect(adTagSummary(["meta_pixel", "google_ads"])).toBe("Meta Pixel, Google Ads");
   });
 });

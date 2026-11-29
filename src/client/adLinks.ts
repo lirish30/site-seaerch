@@ -1,3 +1,4 @@
+import { AD_TAG_LABEL, type AdTag } from "../worker/adTagTypes";
 import { safeHttpUrl } from "./links";
 import type { Business } from "./types";
 
@@ -23,4 +24,10 @@ export function adLibraryLinks(b: Pick<Business, "name" | "website_url">): { goo
     google: domain ? searchUrl(GOOGLE_ADS_BASE, { ...GOOGLE_PARAMS, [GOOGLE_DOMAIN_PARAM]: domain }) : null,
     meta: searchUrl(META_ADS_BASE, { ...META_PARAMS, [META_QUERY_PARAM]: b.name }),
   };
+}
+
+/** Visible text for the ad tags found on a site; null when the site wasn't checked or has none. */
+export function adTagSummary(tags: AdTag[] | null): string | null {
+  if (!tags || tags.length === 0) return null;
+  return tags.map((t) => AD_TAG_LABEL[t]).join(", ");
 }

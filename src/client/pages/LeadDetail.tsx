@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { adLibraryLinks, adTagSummary } from "../adLinks";
 import { safeHttpUrl } from "../links";
 import { FindingsList, Screenshots } from "../components/AuditPanel";
 import BestOfferCard from "../components/BestOfferCard";
@@ -268,6 +269,8 @@ export default function LeadDetail() {
   const socialName = (v: string) => SOCIAL_NAME.find(([re]) => re.test(v))?.[1] ?? "Social";
   const hostOf = (v: string) => v.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
   const clientPath = clientLinkFor(b);
+  const adTags = adTagSummary(a?.ad_tags ?? null);
+  const adLinks = adLibraryLinks(b);
 
   return (
     <div className="lead-page">
@@ -291,6 +294,7 @@ export default function LeadDetail() {
               {b.address && <span><Icon name="pin" size={14} />{b.address}</span>}
               {b.rating !== null && <span><Icon name="star" size={14} />{b.rating}{b.review_count !== null && ` · ${b.review_count.toLocaleString("en-US")} reviews`}</span>}
               {a?.platform && a.platform !== "other" && <span><Icon name="code" size={14} />{PLATFORM_LABEL[a.platform] ?? a.platform}</span>}
+              {adTags && <span title="Tags on the site. Doesn't prove ads are running now."><Icon name="tag" size={14} />Ad tags: {adTags}</span>}
               {a?.partial && <span title="Google's speed test didn't run">Partial audit</span>}
               {a?.site_status === "blocked" && <span title="The site's bot protection blocked our crawler">Site blocks crawlers</span>}
             </div>
@@ -327,6 +331,8 @@ export default function LeadDetail() {
           {maps && <a className="chip-link" href={maps} target="_blank" rel="noreferrer"><Icon name="pin" size={13} />Google Maps<Icon name="arrow-up-right" size={12} /></a>}
           {b.phone && <a className="chip-link" href={`tel:${b.phone}`}><Icon name="phone" size={13} />{b.phone}</a>}
           {links.map(([k, u]) => <a key={k} className="chip-link" href={u} target="_blank" rel="noreferrer"><Icon name={LINK_ICON[k] ?? "link"} size={13} />{LINK_LABEL[k] ?? k}</a>)}
+          {adLinks.google && <a className="chip-link" href={adLinks.google} target="_blank" rel="noreferrer" title="Opens Google's Ads Transparency Center for this website's domain."><Icon name="search" size={13} />Google ads<Icon name="arrow-up-right" size={12} /></a>}
+          <a className="chip-link" href={adLinks.meta} target="_blank" rel="noreferrer" title="Opens Meta's public Ad Library searched by name. The search also matches ad text, so look for the business's own Page."><Icon name="search" size={13} />Meta ads<Icon name="arrow-up-right" size={12} /></a>
           {clientPath && <Link className="chip-link" to={clientPath}><Icon name="briefcase" size={13} />Open client record</Link>}
           <DealChip leadId={b.id} onChanged={() => void load()} />
         </div>
