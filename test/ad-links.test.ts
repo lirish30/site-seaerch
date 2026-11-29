@@ -1,0 +1,41 @@
+import { describe, it, expect } from "vitest";
+import { adLibraryLinks } from "../src/client/adLinks";
+
+describe("adLibraryLinks", () => {
+  it("google link searches by bare domain", () => {
+    const { google } = adLibraryLinks({ name: "Acme Plumbing", website_url: "https://www.acme-plumbing.com/contact" });
+    const url = new URL(google!);
+    expect(url.origin).toBe("https://adstransparency.google.com");
+    expect(url.searchParams.get("domain")).toBe("acme-plumbing.com");
+    expect(url.searchParams.get("region")).toBe("US");
+    expect(google).not.toContain("www.");
+    expect(google).not.toContain("contact");
+  });
+
+  it("google link is null with no website or an unusable url", () => {
+    for (const website_url of [null, "", "not a url"]) {
+      expect(adLibraryLinks({ name: "Acme", website_url }).google).toBeNull();
+    }
+  });
+
+  it("meta link searches by business name", () => {
+    const { meta } = adLibraryLinks({ name: "Acme Plumbing", website_url: null });
+    const url = new URL(meta);
+    expect(url.origin + url.pathname).toBe("https://www.facebook.com/ads/library/");
+    expect(url.searchParams.get("q")).toBe("Acme Plumbing");
+    expect(url.searchParams.get("country")).toBe("US");
+    expect(url.searchParams.get("active_status")).toBe("active");
+    expect(url.searchParams.get("ad_type")).toBe("all");
+    expect(url.searchParams.get("search_type")).toBe("keyword_unordered");
+  });
+
+  it("meta link encodes awkward names", () => {
+    const name = "Bob's A&B #1 Café";
+    const { meta } = adLibraryLinks({ name, website_url: null });
+    expect(new URL(meta).searchParams.get("q")).toBe(name);
+  });
+
+  it("meta link still works with no website", () => {
+    expect(adLibraryLinks({ name: "Acme", website_url: null }).meta).not.toBe("");
+  });
+});

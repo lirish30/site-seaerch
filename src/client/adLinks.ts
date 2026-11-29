@@ -1,0 +1,26 @@
+import { safeHttpUrl } from "./links";
+import type { Business } from "./types";
+
+// Public ad-library search pages. If a site changes its URL shape, fix it here.
+const GOOGLE_ADS_BASE = "https://adstransparency.google.com/";
+const GOOGLE_PARAMS = { region: "US" };
+const META_ADS_BASE = "https://www.facebook.com/ads/library/";
+const META_PARAMS = { active_status: "active", ad_type: "all", country: "US", search_type: "keyword_unordered" };
+const META_QUERY_PARAM = "q";
+const GOOGLE_DOMAIN_PARAM = "domain";
+
+function searchUrl(base: string, params: Record<string, string>): string {
+  const url = new URL(base);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return url.toString();
+}
+
+/** Ad-library searches for a lead: Google by bare domain (null without a usable website), Meta by business name. */
+export function adLibraryLinks(b: Pick<Business, "name" | "website_url">): { google: string | null; meta: string } {
+  const safe = safeHttpUrl(b.website_url);
+  const domain = safe ? new URL(safe).hostname.toLowerCase().replace(/^www\./, "") : null;
+  return {
+    google: domain ? searchUrl(GOOGLE_ADS_BASE, { ...GOOGLE_PARAMS, [GOOGLE_DOMAIN_PARAM]: domain }) : null,
+    meta: searchUrl(META_ADS_BASE, { ...META_PARAMS, [META_QUERY_PARAM]: b.name }),
+  };
+}
