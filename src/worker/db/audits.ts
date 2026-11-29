@@ -1,9 +1,10 @@
+import type { AdTag } from "../adTagTypes";
 import type { Audit, AuditInsert, Finding } from "../types";
 import { chunks } from "./chunks";
 
-type JsonCols = "findings" | "category_scores" | "ai_review" | "screenshots" | "site_links";
+type JsonCols = "findings" | "category_scores" | "ai_review" | "screenshots" | "site_links" | "ad_tags";
 type Row = Omit<Audit, JsonCols | "partial" | "mobile_friendly" | "https" | "has_title" | "has_meta_description" | "has_contact_form"> & {
-  findings: string; category_scores: string | null; ai_review: string | null; screenshots: string | null; site_links: string | null;
+  findings: string; category_scores: string | null; ai_review: string | null; screenshots: string | null; site_links: string | null; ad_tags: string | null;
   partial: number; mobile_friendly: number | null; https: number | null;
   has_title: number | null; has_meta_description: number | null; has_contact_form: number | null;
 };
@@ -28,7 +29,7 @@ function fromRow(r: Row): Audit {
     has_contact_form: b(r.has_contact_form), health_score: r.health_score ?? null, niche: r.niche ?? null,
     category_scores: json(r.category_scores, {}), ai_review: json(r.ai_review, null),
     screenshots: { desktop: null, mobile: null, ...json(r.screenshots, {}) }, site_links: json(r.site_links, {}),
-    platform: r.platform ?? null, seo_score: r.seo_score ?? null, accessibility_score: r.accessibility_score ?? null,
+    platform: r.platform ?? null, ad_tags: r.ad_tags ? json<AdTag[] | null>(r.ad_tags, null) : null, seo_score: r.seo_score ?? null, accessibility_score: r.accessibility_score ?? null,
     mail_warning: r.mail_warning ?? null, score_inputs_key: r.score_inputs_key ?? null,
   };
 }
@@ -40,14 +41,15 @@ export async function insertAudit(db: D1Database, a: AuditInsert): Promise<Audit
      mobile_friendly, https, has_title, has_meta_description, has_contact_form, copyright_year,
      latest_content_date, broken_link_count, score, offer, findings, raw_r2_key,
      health_score, niche, category_scores, ai_review, screenshots, site_links,
-     platform, seo_score, accessibility_score, mail_warning, score_inputs_key)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     platform, seo_score, accessibility_score, mail_warning, score_inputs_key, ad_tags)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).bind(id, a.business_id, new Date().toISOString(), a.site_status, a.partial ? 1 : 0, a.pagespeed_mobile,
     a.lcp_ms, a.cls, n(a.mobile_friendly), n(a.https), n(a.has_title), n(a.has_meta_description),
     n(a.has_contact_form), a.copyright_year, a.latest_content_date, a.broken_link_count, a.score, a.offer,
     JSON.stringify(a.findings), a.raw_r2_key, a.health_score, a.niche, JSON.stringify(a.category_scores),
     a.ai_review ? JSON.stringify(a.ai_review) : null, JSON.stringify(a.screenshots), JSON.stringify(a.site_links),
-    a.platform, a.seo_score, a.accessibility_score, a.mail_warning, a.score_inputs_key ?? null).run();
+    a.platform, a.seo_score, a.accessibility_score, a.mail_warning, a.score_inputs_key ?? null,
+    a.ad_tags ? JSON.stringify(a.ad_tags) : null).run();
   return (await db.prepare(`SELECT * FROM audits WHERE id = ?`).bind(id).first<Row>().then((r) => fromRow(r!)));
 }
 

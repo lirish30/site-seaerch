@@ -161,7 +161,7 @@ describe("fit in lead payloads", () => {
     const noAudit = await mk("No Audit");
     await insertAudit(env.DB, { business_id: withAudit.id, site_status: "unreachable", partial: true, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
       https: null, has_title: null, has_meta_description: null, has_contact_form: null, copyright_year: null, latest_content_date: null, broken_link_count: null,
-      platform: "wordpress", seo_score: null, accessibility_score: null, mail_warning: null, score: 10, offer: "new_site", findings: [], raw_r2_key: null,
+      ad_tags: null, platform: "wordpress", seo_score: null, accessibility_score: null, mail_warning: null, score: 10, offer: "new_site", findings: [], raw_r2_key: null,
       health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
     const rows = await (await api("/api/leads?limit=500")).json<any[]>();
     const a = rows.find((r) => r.business.id === withAudit.id), n = rows.find((r) => r.business.id === noAudit.id);

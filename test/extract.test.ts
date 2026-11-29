@@ -131,6 +131,14 @@ describe("isSocialOnlyUrl", () => {
   });
 });
 
+describe("ad tag detection", () => {
+  it("reports the Meta Pixel snippet as meta_pixel and a plain page as []", () => {
+    const meta = `<html><head><script>!function(f,b,e,v){}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init', '123');fbq('track','PageView');</script></head><body></body></html>`;
+    expect(extractPage(meta, "https://a.com/").adTags).toEqual(["meta_pixel"]);
+    expect(extractPage("<html><body><p>hi</p></body></html>", "https://a.com/").adTags).toEqual([]);
+  });
+});
+
 describe("platform detection", () => {
   const h = (head: string, body = "") => `<html><head>${head}</head><body>${body}</body></html>`;
   const detect = (html: string) => extractPage(html, "https://a.com/").platform;

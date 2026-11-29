@@ -77,7 +77,7 @@ export function buildMcpServer(env: Env): McpServer {
     return text({
       business,
       audit: audit && { score: audit.score, health_score: audit.health_score, seo_score: audit.seo_score, accessibility_score: audit.accessibility_score,
-        category_scores: audit.category_scores, platform: audit.platform, niche: audit.niche,
+        category_scores: audit.category_scores, platform: audit.platform, ad_tags: audit.ad_tags, niche: audit.niche,
         top_findings: audit.findings.slice(0, 5).map((f) => ({ severity: f.severity, category: f.category, evidence: f.evidence, recommendation: f.recommendation })) },
       activity,
     });

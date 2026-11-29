@@ -31,7 +31,7 @@ async function lead(campaigns: string[], o: { reviews: number | null; health: (n
   for (const [i, h] of o.health.entries()) {
     const a = await insertAudit(env.DB, {
       business_id: id, site_status: "ok", partial: false, pagespeed_mobile: 40, lcp_ms: 3000, cls: 0.1, mobile_friendly: true, https: true, has_title: true,
-      has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, platform: null, seo_score: null,
+      has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: null, seo_score: null,
       accessibility_score: null, score: 99, offer: "new_site", findings: [], raw_r2_key: null, mail_warning: null, health_score: h, niche: null,
       category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
     });

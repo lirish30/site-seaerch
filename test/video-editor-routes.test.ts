@@ -35,7 +35,7 @@ const insertTestAudit = (businessId: string) => insertAudit(env.DB, {
   business_id: businessId, site_status: "ok", partial: false, pagespeed_mobile: 60, lcp_ms: null, cls: null, mobile_friendly: true,
   https: false, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
   score: 70, offer: "seo_basics", findings: FINDINGS as any, raw_r2_key: null, health_score: 50, niche: "trades", category_scores: {}, ai_review: null,
-  screenshots: { desktop: null, mobile: null }, site_links: {}, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
+  screenshots: { desktop: null, mobile: null }, site_links: {}, ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
 });
 
 const words = (n: number, w = "word") => Array.from({ length: n }, () => w).join(" ");

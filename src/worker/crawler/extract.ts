@@ -1,12 +1,16 @@
 import { parse, type HTMLElement, type Node } from "node-html-parser";
 import type { PageKind, Platform } from "../types";
 import { PAGE_KINDS, kindOf } from "./pageKinds";
+import type { AdTag } from "../adTagTypes";
+import { detectAdTags } from "./adTags";
 
 export interface PageFacts {
   title: string | null; metaDescription: string | null; hasViewport: boolean; hasForm: boolean;
   emails: { value: string; personName: string | null; role: string | null }[];
   phones: string[]; socials: string[]; copyrightYear: number | null;
   dates: string[]; eventDates: string[]; internalLinks: string[]; isParked: boolean; platform: Platform;
+  /** Google Ads / Meta Pixel tags found on this page. */
+  adTags: AdTag[];
   /** Internal links with their anchor text; nav/footer links come first. */
   anchors: { url: string; text: string }[];
   hasNav: boolean; navItemCount: number; hasFooter: boolean; hasH1: boolean; hasCta: boolean;
@@ -490,6 +494,7 @@ export function extractPage(html: string, pageUrl: string): PageFacts {
     schemaTypes: [...schemaTypes],
     externalCareers,
     platform,
+    adTags: detectAdTags(root, html),
     h1Count: dom.h1Count,
     wordCount: visible.match(/\S+/g)?.length ?? 0,
     imageCount: dom.imageCount,

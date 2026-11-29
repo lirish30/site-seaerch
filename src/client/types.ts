@@ -1,3 +1,6 @@
+import type { AdTag } from "../worker/adTagTypes";
+export { AD_TAG_LABEL } from "../worker/adTagTypes";
+export type { AdTag };
 export type LeadStatus = "new" | "reviewed" | "contacted" | "replied" | "won" | "lost" | "skip";
 export interface Business { id: string; name: string; category: string | null; address: string | null; phone: string | null;
   website_url: string | null; maps_url: string | null; lead_status: LeadStatus; notes: string | null; contacted_at: string | null; last_error: string | null;
@@ -11,7 +14,7 @@ export interface LeadRow { business: Business; score: number | null; health: num
   /** Severity and category of `topFinding` (the audit's first finding), null when there is no audit. */
   topSeverity: Severity | null; topCategory: AuditCategory | "site" | null; hasDraft: boolean; offer: string | null;
   bestContact: string | null; hasEmail: boolean; partial: boolean; poc: { name: string; email: string | null } | null;
-  platform: string | null; rating: number | null; reviewCount: number | null; fit: FitResult; scan_stage: ScanStage; }
+  platform: string | null; adTags: AdTag[] | null; rating: number | null; reviewCount: number | null; fit: FitResult; scan_stage: ScanStage; }
 
 export type AuditCategory = "design" | "content" | "cro" | "mobile" | "speed" | "technical";
 export type Severity = "critical" | "important" | "nice";
@@ -27,6 +30,8 @@ export interface Audit {
   findings: Finding[]; created_at: string; category_scores: Partial<Record<AuditCategory, number>>; ai_review: AiReview | null;
   screenshots: { desktop: string | null; mobile: string | null }; site_links: Record<string, string>; pagespeed_mobile: number | null;
   platform: string | null; seo_score: number | null; accessibility_score: number | null; mail_warning: string | null;
+  /** null = the site was not crawled; [] = crawled, no ad tags found. */
+  ad_tags: AdTag[] | null;
 }
 export interface Contact { id: string; type: string; value: string; source_url: string | null; person_name: string | null; role: string | null; }
 export interface Person { id: string; name: string; role: string | null; email: string | null; phone: string | null; linkedin: string | null; source: "manual" | "site"; is_poc: boolean; }

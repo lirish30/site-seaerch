@@ -37,7 +37,7 @@ const wait = () => new Promise((r) => setTimeout(r, 5));
 async function seedAudit(businessId: string, o: { findings?: Finding[]; partial?: boolean; score?: number } = {}) {
   await wait();
   return insertAudit(env.DB, { business_id: businessId, site_status: "ok", partial: o.partial ?? false, pagespeed_mobile: 31, lcp_ms: 4100, cls: 0.2, mobile_friendly: null,
-    https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0, platform: "wix",
+    https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: "wix",
     seo_score: 62, accessibility_score: 71, score: o.score ?? 8675, offer: "new_site", findings: o.findings ?? FINDINGS, raw_r2_key: "raw/SECRET-R2-KEY", mail_warning: "SECRET-MAIL-WARNING no mail records bounce",
     health_score: 4321, niche: "SECRET-NICHE", category_scores: { design: 13 }, ai_review: null,
     screenshots: { desktop: "shots/SECRET-DESKTOP.jpg", mobile: null }, site_links: { contact: "https://secret-site.example/SECRET-CONTACT" } });

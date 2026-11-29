@@ -52,7 +52,7 @@ export async function leadRows(db: D1Database, businesses: Business[]) {
       hasDraft: drafted.has(b.id),
       offer: audit?.offer ?? null, bestContact: best.contact?.value ?? null, hasEmail: !!best.emailContact || !!pocs.get(b.id)?.email,
       poc: pocs.get(b.id) ? { name: pocs.get(b.id)!.name, email: pocs.get(b.id)!.email } : null,
-      partial: audit?.partial ?? false, platform: audit?.platform ?? null, rating: b.rating, reviewCount: b.review_count,
+      partial: audit?.partial ?? false, platform: audit?.platform ?? null, adTags: audit?.ad_tags ?? null, rating: b.rating, reviewCount: b.review_count,
       fit: scoreFit(b, audit, profiles), scan_stage: b.scan_stage,
     };
   });

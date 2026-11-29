@@ -123,7 +123,7 @@ describe("GET /api/leads/:id reviewPending", () => {
     const b = await upsertBusiness(env.DB, { placeId: crypto.randomUUID(), name: "Acme", category: null, address: null, phone: null, websiteUrl: "https://acme.test", mapsUrl: null, rating: null, reviewCount: null }, s.id);
     const audit = async () => insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
       https: true, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-      platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
+      ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
       score: 1, offer: "care_plan", findings: [], raw_r2_key: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
     return { b, audit };
   }

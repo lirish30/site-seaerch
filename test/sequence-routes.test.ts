@@ -42,7 +42,7 @@ async function seedLead(name: string, o: { draft?: boolean } = {}) {
   ]);
   const audit = await insertAudit(env.DB, {
     business_id: id, site_status: "ok", partial: false, pagespeed_mobile: 40, lcp_ms: 3000, cls: 0.1, mobile_friendly: true, https: true, has_title: true,
-    has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, platform: "wix", seo_score: 70,
+    has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: "wix", seo_score: 70,
     accessibility_score: 70, score: 50, offer: "new_site", findings: [FINDING], raw_r2_key: null, mail_warning: null, health_score: 50, niche: "plumber",
     category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
   });

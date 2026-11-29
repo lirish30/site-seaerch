@@ -137,6 +137,7 @@ export async function runLead(
       has_contact_form: f?.hasContactForm ?? null, copyright_year: f?.copyrightYear ?? null,
       latest_content_date: f?.latestContentDate ?? null, broken_link_count: f?.brokenLinkCount ?? null,
       platform: f?.platform ?? null, // null = not crawled; "other" = crawled but unrecognised
+      ad_tags: f ? (f.adTags ?? []) : null, // null = not crawled; [] = crawled, none found
       seo_score: ps?.seoScore ?? null, accessibility_score: ps?.accessibilityScore ?? null,
       score: s.score, offer: s.offer, findings: withProvenance(s.findings, inputs.now), raw_r2_key: crawl.rawKey,
       health_score: s.health, niche: s.niche, category_scores: s.categoryScores, ai_review: null, score_inputs_key: inputsKey,

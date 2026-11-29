@@ -1,3 +1,4 @@
+import type { AdTag } from "./adTagTypes";
 export type LeadStatus = "new" | "reviewed" | "contacted" | "replied" | "won" | "lost" | "skip";
 export type SiteStatus = "ok" | "no_website" | "unreachable" | "parked" | "blocked";
 // Detected site builder. Audit.platform is null when the site was not crawled; "other" means crawled but unrecognised.
@@ -146,6 +147,8 @@ export interface Audit {
   ai_review: AiReview | null; screenshots: { desktop: string | null; mobile: string | null };
   site_links: Partial<Record<PageKind, string>>;
   platform: Platform | null; seo_score: number | null; accessibility_score: number | null;
+  /** Google Ads / Meta Pixel tags found on the site. null = not crawled; [] = crawled, none found. Never scored. */
+  ad_tags: AdTag[] | null;
   /** A note for the owner only (mail domain has no MX): never a finding, never scored, never sent to the drafter or the report. */
   mail_warning: string | null;
   /** R2 key of the JSON of everything `score()` was given except the review, so the audit can be re-scored when the AI review arrives. Null for older audits. */

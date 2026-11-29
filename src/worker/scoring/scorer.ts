@@ -1,6 +1,7 @@
 import type { AiReview, AuditCategory, CategoryScores, Finding, FindingCode, Offer, PageKind, Platform, SiteStatus } from "../types";
 import { AI_BLEND, CATEGORY_WEIGHTS, DEDUCTIONS as D, SITE_STATUS_SCORE, THRESHOLDS as T, severityFor } from "./config";
 import { labelsFor } from "./labels";
+import type { AdTag } from "../adTagTypes";
 import { NICHES, guessNiche, type NicheKey } from "../audit/rubrics";
 
 export interface CrawlFacts {
@@ -12,6 +13,8 @@ export interface CrawlFacts {
   homeWordCount: number; imagesMissingAltPct: number; phoneVisible: boolean;
   pageKinds: PageKind[]; rendered: boolean;
   platform: Platform;
+  /** Ad tags found anywhere on the crawled pages. Informational only: score() never reads it. Optional so score inputs stored before this field still parse. */
+  adTags?: AdTag[];
   // Homepage facts read from the DOM (visible words; content images, and those with no alt attribute at all).
   h1Count: number; wordCount: number; imageCount: number; imagesMissingAlt: number;
   hasPhone: boolean; hasTelLink: boolean; hasLocalBusinessSchema: boolean; mixedContentCount: number;
