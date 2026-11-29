@@ -84,6 +84,16 @@ describe("saved filter serialisation", () => {
     const v = parseView("website=maybe&outreach=soon&category=vibes&scan=deep&maxHealth=900&minFit=abc&added=-3");
     expect(v.table.f).toMatchObject({ website: "any", outreach: "any", category: "any", scan: "any", maxHealth: 100, minFit: null, addedDays: null });
   });
+  it("ad tags: omitted at the default, written and restored otherwise, garbage and old views fall back to any", () => {
+    expect(new URLSearchParams(serializeView(view())).has("adTags")).toBe(false);
+    expect(new URLSearchParams(serializeView(view({ f: { adTags: "yes" } }))).get("adTags")).toBe("yes");
+    expect(parseView("adTags=yes").table.f.adTags).toBe("yes");
+    expect(parseView("adTags=no").table.f.adTags).toBe("no");
+    expect(parseView("adTags=banana").table.f.adTags).toBe("any");
+    expect(parseView("scan=quick&website=no").table.f.adTags).toBe("any");
+    const v = view({ f: { adTags: "no" } });
+    expect(parseView(serializeView(v))).toEqual(v);
+  });
   it("keeps the query short and under the server's 2,000 character limit for realistic input", () => {
     expect(serializeView(view({ q: "x".repeat(200), tag: "t".repeat(32) })).length).toBeLessThan(2000);
   });

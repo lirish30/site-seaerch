@@ -116,6 +116,32 @@ describe("crawlSite", () => {
     expect(o.facts!.platform).toBe("other");
   });
 
+  describe("ad tags", () => {
+    const META = `<script>!function(f,b,e,v){}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init', '123');</script>`;
+    const GADS = `<script async src="https://www.googletagmanager.com/gtag/js?id=AW-1234567890"></script>`;
+
+    it("a Meta Pixel only on the contact page still shows in the site-wide facts", async () => {
+      const r = await crawlSite("https://a.com", opts(fakeFetch({
+        "https://a.com/": { body: html(`<a href="/contact">Contact</a><p>Hello</p>`) },
+        "https://a.com/contact": { body: html(`<p>Call us</p>${META}`) },
+      })));
+      expect(r.facts!.adTags).toEqual(["meta_pixel"]);
+    });
+
+    it("a site with no ad tags reports []", async () => {
+      const r = await crawlSite("https://b.com", opts(fakeFetch({ "https://b.com/": { body: html("<p>Hello</p>") } })));
+      expect(r.facts!.adTags).toEqual([]);
+    });
+
+    it("raw and rendered tags are unioned, de-duplicated and ordered: a rendered-only tag survives, a shared one counts once", async () => {
+      const rawBody = html(`<p>Hello</p>${META}`);
+      const renderedBody = html(`<p>Hello</p>${META}${GADS}${"<p>padding for the render size check</p>".repeat(20)}`);
+      const r = await crawlSite("https://c.com", { ...opts(fakeFetch({ "https://c.com/": { body: rawBody } })), rendered: { url: "https://c.com/", html: renderedBody } });
+      expect(r.facts!.rendered).toBe(true);
+      expect(r.facts!.adTags).toEqual(["google_ads", "meta_pixel"]);
+    });
+  });
+
   it("http-only site → https false", async () => {
     const r = await crawlSite("http://old.com", opts(fakeFetch({
       "https://old.com/": { throws: true },

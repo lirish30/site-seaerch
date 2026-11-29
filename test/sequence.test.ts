@@ -62,7 +62,7 @@ async function seedLead(name: string, o: { website?: string; email?: string | nu
   }
   const audit = o.audit === null ? null : await insertAudit(env.DB, {
     business_id: id, site_status: "ok", partial: false, pagespeed_mobile: 40, lcp_ms: 3000, cls: 0.1, mobile_friendly: true, https: true, has_title: true,
-    has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, platform: "wix", seo_score: 70,
+    has_meta_description: true, has_contact_form: true, copyright_year: 2024, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: "wix", seo_score: 70,
     accessibility_score: 70, score: 50, offer: "new_site", findings: o.audit ?? [FINDING], raw_r2_key: null, mail_warning: null, health_score: 50, niche: "plumber",
     category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
   });
@@ -411,7 +411,7 @@ describe("after send and the due-step scan", () => {
     await env.DB.prepare(`DELETE FROM audits`).run();
     await insertAudit(env.DB, {
       business_id: businessId, site_status: "ok", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null, https: null, has_title: null,
-      has_meta_description: null, has_contact_form: null, copyright_year: null, latest_content_date: null, broken_link_count: null, platform: null, seo_score: null,
+      has_meta_description: null, has_contact_form: null, copyright_year: null, latest_content_date: null, broken_link_count: null, ad_tags: null, platform: null, seo_score: null,
       accessibility_score: null, score: 0, offer: "new_site", findings: [], raw_r2_key: null, mail_warning: null, health_score: null, niche: null, category_scores: {},
       ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
     });

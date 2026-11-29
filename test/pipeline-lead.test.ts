@@ -67,6 +67,20 @@ describe("runLead", () => {
     expect((await getSearch(env.DB, s.id))!.processed_count).toBe(1);
   });
 
+  it("stores the ad tags the crawl found on the audit, [] when it found none, and null when the site was not crawled", async () => {
+    const base = deps();
+    const metaPixel = `<script>!function(f,b,e,v){}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init', '1');</script>`;
+    const run = async (placeId: string, over: Partial<Listing>, home: (u: string) => Response | null) => {
+      const s = await createSearch(env.DB, { location: "Boise", businessType: "plumber", radiusKm: 10, maxResults: 5 });
+      const b = await upsertBusiness(env.DB, listing({ placeId, ...over }), s.id);
+      await runLead(deps({ fetch: async (u, i) => home(u) ?? base.fetch(u, i) }), step, { businessId: b.id, searchId: s.id });
+      return (await latestAudit(env.DB, b.id))!;
+    };
+    expect((await run("L-adt1", {}, (u) => u === "https://ace.com/" ? page(`<p>Hi</p>${metaPixel}`, `<title>Ace</title>`) : null)).ad_tags).toEqual(["meta_pixel"]);
+    expect((await run("L-adt2", {}, () => null)).ad_tags).toEqual([]);
+    expect((await run("L-adt3", { websiteUrl: null }, () => null)).ad_tags).toBeNull();
+  });
+
   it("stamps every finding with observed_at and confidence", async () => {
     const s = await createSearch(env.DB, { location: "Boise", businessType: "plumber", radiusKm: 10, maxResults: 5 });
     const b = await upsertBusiness(env.DB, listing({ placeId: "L-prov" }), s.id);

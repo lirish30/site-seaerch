@@ -45,7 +45,7 @@ async function seedDeal(o: { topic?: string; booking?: boolean } = {}) {
     https: false, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
     score: 70, offer: "seo_basics", findings: FINDINGS as any, raw_r2_key: null, health_score: 50, niche: "trades-niche-UNIQUE", category_scores: {},
     ai_review: { niche: "plumber", value_proposition: HOME, scores: { design: 5, content: 5, cro: 5, mobile: 5 }, summaries: { design: "", content: "", cro: "", mobile: "" }, strengths: [], niche_checklist: [], findings: [] },
-    screenshots: { desktop: null, mobile: null }, site_links: {}, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
+    screenshots: { desktop: null, mobile: null }, site_links: {}, ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
   });
   const deal = await createDeal(env.DB, { businessId: b.id, source: "booking" });
   if (o.booking !== false) {
@@ -111,7 +111,7 @@ describe("call.prep kind", () => {
     const b = await upsertBusiness(env.DB, { placeId: crypto.randomUUID(), name: "Birch Plumbing", category: "Plumber", address: "1 A St", phone: null, websiteUrl: "https://b.com", mapsUrl: null, rating: null, reviewCount: null }, search.id);
     await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: false, pagespeed_mobile: 60, lcp_ms: null, cls: null, mobile_friendly: true, https: false, has_title: true,
       has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0, score: 70, offer: "seo_basics", findings: FINDINGS as any,
-      raw_r2_key: null, health_score: 50, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {}, platform: null, seo_score: null,
+      raw_r2_key: null, health_score: 50, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {}, ad_tags: null, platform: null, seo_score: null,
       accessibility_score: null, mail_warning: null });
     const deal = await createDeal(env.DB, { businessId: b.id, source: "manual" });
     const bundle = await buildBundle(env, await queued(deal.id));

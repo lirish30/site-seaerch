@@ -59,7 +59,7 @@ describe("listAudits", () => {
     for (let i = 0; i < 3; i++) {
       const a = await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
         https: true, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-        platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
+        ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
         score: i, offer: "care_plan", findings: [], raw_r2_key: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
       await env.DB.prepare(`UPDATE audits SET created_at = ? WHERE id = ?`).bind(`2026-03-0${i + 1}T00:00:00.000Z`, a.id).run();
       ids.push(a.id);

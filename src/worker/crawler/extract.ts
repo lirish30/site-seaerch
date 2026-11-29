@@ -1,12 +1,17 @@
 import { parse, type HTMLElement, type Node } from "node-html-parser";
 import type { PageKind, Platform } from "../types";
 import { PAGE_KINDS, kindOf } from "./pageKinds";
+import type { AdTag } from "../adTagTypes";
+import { detectAdTags } from "./adTags";
+import { isSocialOnlyHost } from "../socialHosts";
 
 export interface PageFacts {
   title: string | null; metaDescription: string | null; hasViewport: boolean; hasForm: boolean;
   emails: { value: string; personName: string | null; role: string | null }[];
   phones: string[]; socials: string[]; copyrightYear: number | null;
   dates: string[]; eventDates: string[]; internalLinks: string[]; isParked: boolean; platform: Platform;
+  /** Google Ads / Meta Pixel tags found on this page. */
+  adTags: AdTag[];
   /** Internal links with their anchor text; nav/footer links come first. */
   anchors: { url: string; text: string }[];
   hasNav: boolean; navItemCount: number; hasFooter: boolean; hasH1: boolean; hasCta: boolean;
@@ -35,7 +40,6 @@ function hasStrictPhone(text: string): boolean {
 const TAP_HREF = /^(?:tel:|callto:|sms:|https?:\/\/(?:[a-z0-9-]+\.)*(?:wa\.me|whatsapp\.com)(?:[/:?#]|$))/i;
 const TAP_HANDLER = /\bon[a-z]+\s*=\s*(?:"[^"]*?|'[^']*?)(?<![a-z0-9])(?:tel|callto|sms):/i;
 const SOCIAL_HOSTS = /(^|\.)(facebook|instagram|twitter|x|linkedin|youtube|tiktok|yelp|nextdoor)\.com$/i;
-const SOCIAL_ONLY = /(^|\.)(facebook\.com|fb\.com|instagram\.com|yelp\.com|linktr\.ee|business\.site|nextdoor\.com|twitter\.com|x\.com|tiktok\.com|square\.site|google\.com)$/i;
 const NON_HTML = /\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|mp4|mp3)(\?|$)/i;
 const PARKED = /(domain (may be|is) for sale|buy this domain|this domain is parked|parked free|godaddy\.com\/domainsearch|\bsedo\.com\b|\bhugedomains\b|\bdan\.com\b)/i;
 const ROLE_RE = /^(owner|co-owner|founder|co-founder|president|ceo|manager|office manager|general manager|principal|director|partner|administrator|marketing( manager| director)?)$/i;
@@ -370,7 +374,7 @@ function isContactForm(f: HTMLElement): boolean {
 }
 
 export function isSocialOnlyUrl(url: string): boolean {
-  try { return SOCIAL_ONLY.test(new URL(url).hostname.toLowerCase().replace(/^www\./, "")); } catch { return false; }
+  try { return isSocialOnlyHost(new URL(url).hostname); } catch { return false; }
 }
 
 export function extractPage(html: string, pageUrl: string): PageFacts {
@@ -490,6 +494,7 @@ export function extractPage(html: string, pageUrl: string): PageFacts {
     schemaTypes: [...schemaTypes],
     externalCareers,
     platform,
+    adTags: detectAdTags(root, html),
     h1Count: dom.h1Count,
     wordCount: visible.match(/\S+/g)?.length ?? 0,
     imageCount: dom.imageCount,

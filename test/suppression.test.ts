@@ -129,7 +129,7 @@ async function seedLead(o: { website?: string | null; placeId?: string | null } 
     websiteUrl: o.website === undefined ? `https://${crypto.randomUUID()}.example.com` : o.website, mapsUrl: null, rating: null, reviewCount: null }, s.id);
   const a = await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: true, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
     https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-    platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: 15, offer: "seo_basics",
+    ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: 15, offer: "seo_basics",
     findings: [{ code: "no_https", category: "technical", severity: "critical", points: 15, evidence: "Not secure", recommendation: "", source: "rule" }],
     raw_r2_key: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
   await insertDraft(env.DB, { business_id: b.id, audit_id: a.id, to_contact_id: null, recipient_reason: "r", subject: "S", body: "B", offer: "seo_basics", steering_note: null });

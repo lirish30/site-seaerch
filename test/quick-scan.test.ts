@@ -194,7 +194,7 @@ async function seedQuick(o: { name: string; category?: string | null; address?: 
   await env.DB.prepare(`UPDATE businesses SET scan_stage = ?, archived_at = ? WHERE id = ?`).bind(o.stage ?? "quick", o.archived ? "2026-01-01" : null, b.id).run();
   if (o.withAudit !== false) await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: true, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
     https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-    platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: o.score ?? 10, offer: "seo_basics", findings: [], raw_r2_key: null,
+    ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: o.score ?? 10, offer: "seo_basics", findings: [], raw_r2_key: null,
     health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
   return b;
 }
@@ -429,7 +429,7 @@ describe("a quick search never downgrades a lead that is already full", () => {
   const audit = (businessId: string, o: { partial?: boolean; score?: number } = {}) => insertAudit(env.DB, {
     business_id: businessId, site_status: "ok", partial: o.partial ?? false, pagespeed_mobile: 80, lcp_ms: null, cls: null, mobile_friendly: null,
     https: true, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-    platform: null, seo_score: null, accessibility_score: null, score: o.score ?? 33, offer: "seo_basics", findings: [], raw_r2_key: null, mail_warning: null,
+    ad_tags: null, platform: null, seo_score: null, accessibility_score: null, score: o.score ?? 33, offer: "seo_basics", findings: [], raw_r2_key: null, mail_warning: null,
     health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: "shots/x.jpg", mobile: null }, site_links: {} });
   async function seed(placeId: string, stage: "quick" | "full", status: "new" | "reviewed" = "reviewed") {
     const s0 = await createSearch(env.DB, { location: "B", businessType: "p", radiusKm: 1, maxResults: 50 });

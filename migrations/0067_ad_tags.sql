@@ -1,0 +1,1 @@
+ALTER TABLE audits ADD COLUMN ad_tags TEXT;

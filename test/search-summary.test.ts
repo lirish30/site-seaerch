@@ -21,7 +21,7 @@ async function lead(searchId: string, score: number) {
   const b = await upsertBusiness(env.DB, { placeId: crypto.randomUUID(), name: `Biz ${score}`, category: null, address: null, phone: null, websiteUrl: "https://x.com", mapsUrl: null, rating: null, reviewCount: null }, searchId);
   await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
     https: true, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-    platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score, offer: "seo_basics", findings: [], raw_r2_key: null, health_score: 50,
+    ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score, offer: "seo_basics", findings: [], raw_r2_key: null, health_score: 50,
     niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
   return b;
 }
@@ -45,7 +45,7 @@ describe("search summary", () => {
     await new Promise((r) => setTimeout(r, 5));
     await insertAudit(env.DB, { business_id: reaudited.id, site_status: "ok", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
       https: true, has_title: true, has_meta_description: true, has_contact_form: true, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-      platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: 10, offer: "seo_basics", findings: [], raw_r2_key: null, health_score: 90,
+      ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null, score: 10, offer: "seo_basics", findings: [], raw_r2_key: null, health_score: 90,
       niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
     await recordUsage(env.DB, "claude", 1, 1.25);
     const body = await (await api("/api/searches/summary")).json<any>();
