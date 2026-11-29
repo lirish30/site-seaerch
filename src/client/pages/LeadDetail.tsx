@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { adLibraryLinks, adTagSummary } from "../adLinks";
+import { adLibraryLinks, adTagSummary, AD_TAG_NOTE } from "../adLinks";
 import { safeHttpUrl } from "../links";
 import { FindingsList, Screenshots } from "../components/AuditPanel";
 import BestOfferCard from "../components/BestOfferCard";
@@ -294,7 +294,7 @@ export default function LeadDetail() {
               {b.address && <span><Icon name="pin" size={14} />{b.address}</span>}
               {b.rating !== null && <span><Icon name="star" size={14} />{b.rating}{b.review_count !== null && ` · ${b.review_count.toLocaleString("en-US")} reviews`}</span>}
               {a?.platform && a.platform !== "other" && <span><Icon name="code" size={14} />{PLATFORM_LABEL[a.platform] ?? a.platform}</span>}
-              {adTags && <span title="Tags on the site. Doesn't prove ads are running now."><Icon name="tag" size={14} />Ad tags: {adTags}</span>}
+              {adTags && <span title={AD_TAG_NOTE}><Icon name="tag" size={14} />Ad tags: {adTags}</span>}
               {a?.partial && <span title="Google's speed test didn't run">Partial audit</span>}
               {a?.site_status === "blocked" && <span title="The site's bot protection blocked our crawler">Site blocks crawlers</span>}
             </div>

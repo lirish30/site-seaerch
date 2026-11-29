@@ -12,12 +12,13 @@ import { compareFit } from "../fitView";
 import { followUpTone, STAGE_LABEL, STAGE_TONE } from "../leadView";
 import { CATEGORY_LABEL, NICHE_LABEL, OFFER_LABEL, type LeadRow } from "../types";
 import { activeExtraFilters, AD_TAG_OPTIONS, CATEGORY_OPTIONS, defaultTableFilters, filterLeadRows, isStarred, type LeadFilters, NOT_CRAWLED, OFFERS, platformOptions, STALE_DAYS, starredFirst, type TableFilters } from "../leadFilters";
+import { AD_TAG_NOTE } from "../adLinks";
 import { allSelected, pruneSelection, toggleId, togglePage } from "../bulkView";
 
 type Key = "name" | "health" | "score" | "fit" | "status" | "follow";
 const PAGE = 50;
+const AD_TAG_FILTER_HINT = "Only leads audited since ad tags were added. Tags loaded through Tag Manager may not show until a full scan.";
 const AD_TAG_FILTER_LABEL: Record<(typeof AD_TAG_OPTIONS)[number], string> = { any: "Any", yes: "Has ad tags", no: "Checked, none found" };
-const AD_TAG_NOTE = "Tags on the site. Doesn't prove ads are running now.";
 const host = (u: string | null) => (u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 const PLATFORM_LABEL: Record<string, string> = { wordpress: "WordPress", godaddy: "GoDaddy", wix: "Wix", squarespace: "Squarespace", weebly: "Weebly", shopify: "Shopify", webflow: "Webflow" };
 
@@ -179,7 +180,7 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
             <select value={f.scan} onChange={(e) => set({ scan: e.target.value as LeadFilters["scan"] })} aria-label="Scan depth">
               <option value="any">Any</option><option value="quick">Quick only</option><option value="full">Full only</option>
             </select></label>
-          <label className="check">Ad tags
+          <label className="check" title={AD_TAG_FILTER_HINT}>Ad tags
             <select value={f.adTags} onChange={(e) => set({ adTags: e.target.value as LeadFilters["adTags"] })} aria-label="Ad tags">
               {AD_TAG_OPTIONS.map((o) => <option key={o} value={o}>{AD_TAG_FILTER_LABEL[o]}</option>)}
             </select></label>
