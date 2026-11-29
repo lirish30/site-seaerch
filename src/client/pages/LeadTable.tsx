@@ -11,11 +11,13 @@ import { Badge, LeadScore, Severity, SiteHealth } from "../components/Score";
 import { compareFit } from "../fitView";
 import { followUpTone, STAGE_LABEL, STAGE_TONE } from "../leadView";
 import { CATEGORY_LABEL, NICHE_LABEL, OFFER_LABEL, type LeadRow } from "../types";
-import { activeExtraFilters, CATEGORY_OPTIONS, defaultTableFilters, filterLeadRows, isStarred, type LeadFilters, NOT_CRAWLED, OFFERS, platformOptions, STALE_DAYS, starredFirst, type TableFilters } from "../leadFilters";
+import { activeExtraFilters, AD_TAG_OPTIONS, CATEGORY_OPTIONS, defaultTableFilters, filterLeadRows, isStarred, type LeadFilters, NOT_CRAWLED, OFFERS, platformOptions, STALE_DAYS, starredFirst, type TableFilters } from "../leadFilters";
 import { allSelected, pruneSelection, toggleId, togglePage } from "../bulkView";
 
 type Key = "name" | "health" | "score" | "fit" | "status" | "follow";
 const PAGE = 50;
+const AD_TAG_FILTER_LABEL: Record<(typeof AD_TAG_OPTIONS)[number], string> = { any: "Any", yes: "Has ad tags", no: "Checked, none found" };
+const AD_TAG_NOTE = "Tags on the site. Doesn't prove ads are running now.";
 const host = (u: string | null) => (u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 const PLATFORM_LABEL: Record<string, string> = { wordpress: "WordPress", godaddy: "GoDaddy", wix: "Wix", squarespace: "Squarespace", weebly: "Weebly", shopify: "Shopify", webflow: "Webflow" };
 
@@ -177,6 +179,10 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
             <select value={f.scan} onChange={(e) => set({ scan: e.target.value as LeadFilters["scan"] })} aria-label="Scan depth">
               <option value="any">Any</option><option value="quick">Quick only</option><option value="full">Full only</option>
             </select></label>
+          <label className="check">Ad tags
+            <select value={f.adTags} onChange={(e) => set({ adTags: e.target.value as LeadFilters["adTags"] })} aria-label="Ad tags">
+              {AD_TAG_OPTIONS.map((o) => <option key={o} value={o}>{AD_TAG_FILTER_LABEL[o]}</option>)}
+            </select></label>
           {moreFilters}
         </div>
       )}
@@ -219,7 +225,7 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
                         {b.last_error && <span className="warn-ico" title={b.last_error}><Icon name="alert" size={13} /></span>}
                         {r.scan_stage === "quick" && <Badge tone="outline" title="Crawled and scored only. Run a full scan from Needs full scan for screenshots, PageSpeed, AI review and a draft.">Quick scan</Badge>}
                       </div>
-                      <span className="sub" title={b.website_url ?? ""}>{host(b.website_url) ? `${host(b.website_url)}${r.platform && r.platform !== "other" ? ` · ${PLATFORM_LABEL[r.platform] ?? r.platform}` : ""}` : "No website · Google Maps only"}</span>
+                      <span className="sub" title={r.adTags?.length ? [b.website_url, AD_TAG_NOTE].filter(Boolean).join(" · ") : b.website_url ?? ""}>{host(b.website_url) ? `${host(b.website_url)}${r.platform && r.platform !== "other" ? ` · ${PLATFORM_LABEL[r.platform] ?? r.platform}` : ""}${r.adTags?.length ? " · Ad tags" : ""}` : "No website · Google Maps only"}</span>
                       {b.tags.length > 0 && (
                         <div className="tag-list">{b.tags.map((t) => onTagClick
                           ? <button key={t} className="tag" title={`Show only leads tagged "${t}"`} onClick={() => onTagClick(t)}>{t}</button>

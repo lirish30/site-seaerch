@@ -165,7 +165,19 @@ describe("lead-finding filters", () => {
     expect(run([s], { maxHealth: 40, minFit: 50 })).toEqual([s]);
     expect(run([s], { website: "no" })).toEqual([]);
   });
+  it("ad tags: yes keeps a non-empty list, no keeps only a checked empty list, any keeps all", () => {
+    const [has, none, unchecked] = [row({ adTags: ["google_ads"] }), row({ adTags: [] }), row({ adTags: null })];
+    expect(run([has, none, unchecked], { adTags: "yes" })).toEqual([has]);
+    expect(run([has, none, unchecked], { adTags: "no" })).toEqual([none]);
+    expect(run([has, none, unchecked], { adTags: "any" })).toEqual([has, none, unchecked]);
+  });
+  it("a starred lead is still filtered by ad tags", () => {
+    const s = row({ starred: true, adTags: null });
+    expect(run([s], { adTags: "yes" })).toEqual([]);
+    expect(run([s], { adTags: "no" })).toEqual([]);
+  });
   it("counts the active extra filters", () => {
+    expect(activeExtraFilters(f({ adTags: "yes" }))).toBe(1);
     expect(activeExtraFilters(defaultFilters)).toBe(0);
     expect(activeExtraFilters(f({ emailOnly: true, hasPhone: true, outreach: "never", maxHealth: 50, addedDays: 7 }))).toBe(5);
   });

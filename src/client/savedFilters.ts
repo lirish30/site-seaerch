@@ -1,4 +1,4 @@
-import { CATEGORY_OPTIONS, defaultFilters, defaultTableFilters, filterLeadRows, isDraftReady, OFFERS, OUTREACH_OPTIONS, SCAN_OPTIONS, type TableFilters, WEBSITE_OPTIONS } from "./leadFilters";
+import { AD_TAG_OPTIONS, CATEGORY_OPTIONS, defaultFilters, defaultTableFilters, filterLeadRows, isDraftReady, OFFERS, OUTREACH_OPTIONS, SCAN_OPTIONS, type TableFilters, WEBSITE_OPTIONS } from "./leadFilters";
 import { STATUSES, type LeadRow, type LeadStatus } from "./types";
 
 /** The leads page's filter state. `status`, `archived`, `tag` and `starred` are fetched server-side; `drafts` and `table` filter what was loaded. */
@@ -41,6 +41,7 @@ export function serializeView(v: LeadView): string {
   if (f.minFit !== null) p.set("minFit", String(f.minFit));
   if (f.addedDays !== null && f.addedDays > 0) p.set("added", String(f.addedDays));
   if (f.scan !== d.scan) p.set("scan", f.scan);
+  if (f.adTags !== d.adTags) p.set("adTags", f.adTags);
   return p.toString();
 }
 
@@ -75,6 +76,7 @@ export function parseView(query: string): LeadView {
         minFit: clampNum(p.get("minFit"), 0, 100),
         addedDays: ((n) => (n !== null && n > 0 ? n : null))(clampNum(p.get("added"), 0, 3650)),
         scan: pick(p.get("scan"), SCAN_OPTIONS, defaultFilters.scan),
+        adTags: pick(p.get("adTags"), AD_TAG_OPTIONS, defaultFilters.adTags),
       },
     },
   };
