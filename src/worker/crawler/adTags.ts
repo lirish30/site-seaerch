@@ -5,8 +5,8 @@ export type { AdTag };
 export { AD_TAG_LABEL };
 
 // An installed tag is not evidence of running ads, and GA4 (G-...) / Tag Manager (GTM-...) alone say nothing about ads: only these two families count.
-const MAX_SCRIPTS = 200;
-const MAX_SCRIPT_CHARS = 20_000;
+export const MAX_SCRIPTS = 200;
+export const MAX_SCRIPT_CHARS = 20_000;
 const FBQ_INIT = /\bfbq\(\s*["']init["']/;
 const GADS_ID = /["']AW-\d+["']/;
 
@@ -21,19 +21,42 @@ function tagFromUrl(raw: string): AdTag | null {
   return null;
 }
 
-// The main parse (script:false) discards script text, so inline code is read from the raw html: one linear indexOf pass, bounded in count and length.
-function inlineScripts(html: string): string[] {
-  const lower = html.toLowerCase(), out: string[] = [];
-  for (let at = lower.indexOf("<script"); at >= 0 && out.length < MAX_SCRIPTS; at = lower.indexOf("<script", at + 7)) {
-    const next = lower[at + 7];
-    if (next !== undefined && next !== ">" && next !== "/" && !/\s/.test(next)) continue;
-    const open = lower.indexOf(">", at + 7);
+const SCRIPT_OPEN = /<script(?=[\s>/]|$)/gi;
+const SCRIPT_CLOSE = /<\/script/gi;
+const TYPE_ATTR = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+// Data, not code. Deliberately not text/plain: consent managers park real pixels there until the visitor opts in.
+const DATA_TYPES = new Set(["application/ld+json", "application/json", "text/template"]);
+const GTAG_CALL = /\bgtag(?:_report_conversion)?\s*\(/;
+
+interface InlineScript { body: string; data: boolean }
+
+// The main parse (script:false) discards script text, so inline code is read from the raw html: one linear pass, bounded in count and length.
+// Case-insensitive regexes run on the original string (toLowerCase() can change its length and misalign every later index), and scripts that
+// sit inside <!-- comments --> are skipped.
+function inlineScripts(html: string): InlineScript[] {
+  const out: InlineScript[] = [];
+  let pos = 0, comment = html.indexOf("<!--");
+  while (out.length < MAX_SCRIPTS) {
+    SCRIPT_OPEN.lastIndex = pos;
+    const m = SCRIPT_OPEN.exec(html);
+    if (!m) break;
+    if (comment >= 0 && comment < pos) comment = html.indexOf("<!--", pos);
+    if (comment >= 0 && comment < m.index) {
+      const end = html.indexOf("-->", comment + 4);
+      if (end < 0) break;
+      pos = end + 3;
+      continue;
+    }
+    const open = html.indexOf(">", m.index + 7);
     if (open < 0) break;
-    const close = lower.indexOf("</script", open + 1);
-    const end = close < 0 ? lower.length : close;
-    out.push(html.slice(open + 1, Math.min(end, open + 1 + MAX_SCRIPT_CHARS)));
-    if (close < 0) break;
-    at = close;
+    const t = TYPE_ATTR.exec(html.slice(m.index + 7, open));
+    const type = (t?.[1] ?? t?.[2] ?? t?.[3] ?? "").split(";")[0].trim().toLowerCase();
+    SCRIPT_CLOSE.lastIndex = open + 1;
+    const c = SCRIPT_CLOSE.exec(html);
+    const end = c ? c.index : html.length;
+    out.push({ body: html.slice(open + 1, Math.min(end, open + 1 + MAX_SCRIPT_CHARS)), data: DATA_TYPES.has(type) });
+    if (!c) break;
+    pos = c.index;
   }
   return out;
 }
@@ -45,9 +68,11 @@ export function detectAdTags(root: HTMLElement, html: string): AdTag[] {
     if (tag) found.add(tag);
   }
   if (found.size < 2) {
-    for (const body of inlineScripts(html)) {
+    for (const { body, data } of inlineScripts(html)) {
+      if (data) continue;
       if (FBQ_INIT.test(body) || body.includes("fbevents.js")) found.add("meta_pixel");
-      if (GADS_ID.test(body)) found.add("google_ads");
+      // A quoted AW-123 alone also matches product SKUs and data blobs: it only counts next to a gtag call.
+      if (GADS_ID.test(body) && GTAG_CALL.test(body)) found.add("google_ads");
     }
   }
   return (["google_ads", "meta_pixel"] as const).filter((t) => found.has(t));
