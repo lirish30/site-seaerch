@@ -133,9 +133,9 @@ describe("crawlSite", () => {
       expect(r.facts!.adTags).toEqual([]);
     });
 
-    it("a tag in the raw HTML and one in the rendered DOM are unioned and de-duplicated", async () => {
-      const rawBody = html(`<p>Hello</p>${META}${GADS}`);
-      const renderedBody = html(`<p>Hello</p>${META}${"<p>padding for the render size check</p>".repeat(20)}`);
+    it("raw and rendered tags are unioned, de-duplicated and ordered: a rendered-only tag survives, a shared one counts once", async () => {
+      const rawBody = html(`<p>Hello</p>${META}`);
+      const renderedBody = html(`<p>Hello</p>${META}${GADS}${"<p>padding for the render size check</p>".repeat(20)}`);
       const r = await crawlSite("https://c.com", { ...opts(fakeFetch({ "https://c.com/": { body: rawBody } })), rendered: { url: "https://c.com/", html: renderedBody } });
       expect(r.facts!.rendered).toBe(true);
       expect(r.facts!.adTags).toEqual(["google_ads", "meta_pixel"]);
