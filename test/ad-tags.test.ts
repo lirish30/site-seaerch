@@ -81,6 +81,40 @@ describe("detectAdTags", () => {
       expect(tags(`<!-- <script>fbq('init','1')</script> --><p>x</p>${GADS_SRC}`)).toEqual(["google_ads"]);
     });
 
+    it("still scans a real inline script after a closed comment", () => {
+      expect(tags(`<!-- note --><p>x</p>${META_INLINE}`)).toEqual(["meta_pixel"]);
+      expect(tags(`<!-- <script>fbq('init','1')</script> -->${META_INLINE}`)).toEqual(["meta_pixel"]);
+    });
+
+    it("stops scanning at an unterminated comment", () => {
+      expect(tags(`<!-- never closed <script>fbq('init','1')</script>`)).toEqual([]);
+      expect(tags(`<p>x</p><!-- never closed ${META_INLINE}`)).toEqual([]);
+    });
+
+    it("treats the empty comments <!--> and <!---> as closed", () => {
+      expect(tags(`<!--><script>fbq('init','123')</script>`)).toEqual(["meta_pixel"]);
+      expect(tags(`<!---><script>fbq('init','123')</script>`)).toEqual(["meta_pixel"]);
+    });
+
+    it("scans a long run of adjacent comments in linear time", () => {
+      // 100,000 comments: the old per-comment rescan took several seconds here, the linear scan takes milliseconds. The bound is generous on purpose.
+      const html = "<!-- c -->".repeat(100_000) + META_INLINE;
+      const root = parse(""); // detection runs on the raw html, so skip parsing a 1 MB page
+      const start = performance.now();
+      expect(detectAdTags(root, html)).toEqual(["meta_pixel"]);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
+
+    it("only treats a bare type attribute as the script type", () => {
+      expect(tags(`<script data-type="application/json">fbq('init','123')</script>`)).toEqual(["meta_pixel"]);
+      expect(tags(`<script x-type="application/json">fbq('init','123')</script>`)).toEqual(["meta_pixel"]);
+      expect(tags(`<script type="application/json">fbq('init','123')</script>`)).toEqual([]);
+      expect(tags(`<SCRIPT TYPE='Application/LD+JSON'>fbq('init','123')</SCRIPT>`)).toEqual([]);
+      expect(tags(`<script type=application/json>fbq('init','123')</script>`)).toEqual([]);
+      expect(tags(`<script id="a" type="application/json">fbq('init','123')</script>`)).toEqual([]);
+      expect(tags(`<script type="text/plain">fbq('init','123')</script>`)).toEqual(["meta_pixel"]);
+    });
+
     it("keeps real pixels parked as text/plain by consent managers", () => {
       expect(tags(`<script type="text/plain" data-consent="marketing">fbq('init','1')</script>`)).toEqual(["meta_pixel"]);
       expect(tags(`<script type="text/javascript">fbq('init','1')</script>`)).toEqual(["meta_pixel"]);

@@ -23,7 +23,8 @@ function tagFromUrl(raw: string): AdTag | null {
 
 const SCRIPT_OPEN = /<script(?=[\s>/]|$)/gi;
 const SCRIPT_CLOSE = /<\/script/gi;
-const TYPE_ATTR = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+// The name must start at a separator so data-type= and x-type= are not mistaken for type=.
+const TYPE_ATTR = /(?:^|[\s/])type\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 // Data, not code. Deliberately not text/plain: consent managers park real pixels there until the visitor opts in.
 const DATA_TYPES = new Set(["application/ld+json", "application/json", "text/template"]);
 const GTAG_CALL = /\bgtag(?:_report_conversion)?\s*\(/;
@@ -35,14 +36,18 @@ interface InlineScript { body: string; data: boolean }
 // sit inside <!-- comments --> are skipped.
 function inlineScripts(html: string): InlineScript[] {
   const out: InlineScript[] = [];
-  let pos = 0, comment = html.indexOf("<!--");
+  let pos = 0, comment = html.indexOf("<!--"), m: RegExpExecArray | null = null;
   while (out.length < MAX_SCRIPTS) {
-    SCRIPT_OPEN.lastIndex = pos;
-    const m = SCRIPT_OPEN.exec(html);
-    if (!m) break;
+    // Keep the script match across skipped comments: re-searching from pos for every comment rescans the rest of the page each time.
+    if (!m || m.index < pos) {
+      SCRIPT_OPEN.lastIndex = pos;
+      m = SCRIPT_OPEN.exec(html);
+      if (!m) break;
+    }
     if (comment >= 0 && comment < pos) comment = html.indexOf("<!--", pos);
     if (comment >= 0 && comment < m.index) {
-      const end = html.indexOf("-->", comment + 4);
+      // Search from comment + 2 so the empty comments <!--> and <!---> count as closed.
+      const end = html.indexOf("-->", comment + 2);
       if (end < 0) break;
       pos = end + 3;
       continue;
