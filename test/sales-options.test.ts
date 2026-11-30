@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Package, PackageKey } from "../src/worker/db/packages";
-import { optionTotals, validateOptions, type Option } from "../src/worker/sales/options";
+import { optionCount, optionTotals, saleOffers, validateOptions, type Option } from "../src/worker/sales/options";
 
 const pkg = (key: PackageKey, p: Partial<Package> = {}): Package => ({
   id: key, key, version: 1, name: key, kind: "monthly", priceCents: 0, setupCents: 0, termMonths: null, altPriceCents: null, fromPrice: false,
@@ -75,5 +75,27 @@ describe("validateOptions", () => {
     expect(validateOptions(o, ctx).join(" ")).toMatch(/not in the catalog/i);
     const off = catalog.map((p) => (p.key === "quick_fix" ? { ...p, active: false } : p));
     expect(validateOptions(good(), { ...ctx, catalog: off }).join(" ")).toMatch(/not active/i);
+  });
+});
+
+describe("one plan on sale", () => {
+  const planCatalog = [pkg("siteline_plan", { priceCents: 12900, founding: true }), pkg("care", { active: false, publicOffer: false }), pkg("quick_fix", { kind: "one_time", priceCents: 79700, publicOffer: false })];
+  const planCtx = { platform: "other" as const, catalog: planCatalog };
+
+  it("saleOffers lists the active, public, non-hourly packages and optionCount follows", () => {
+    expect(saleOffers(planCatalog).map((p) => p.key)).toEqual(["siteline_plan"]);
+    expect(optionCount(planCatalog)).toBe(1);
+    expect(saleOffers([...catalog, pkg("hourly", { kind: "hourly" })]).some((p) => p.kind === "hourly")).toBe(false);
+    expect(optionCount(catalog)).toBe(3);
+  });
+  it("one recommended option holding the plan is fine", () => {
+    expect(validateOptions([opt("a", [{ key: "siteline_plan" }], true)], planCtx)).toEqual([]);
+  });
+  it("two options is refused", () => {
+    const two = [opt("a", [{ key: "siteline_plan" }], true), opt("b", [{ key: "siteline_plan" }])];
+    expect(validateOptions(two, planCtx).join(" ")).toMatch(/exactly one option/);
+  });
+  it("the one option must be recommended", () => {
+    expect(validateOptions([opt("a", [{ key: "siteline_plan" }])], planCtx).join(" ")).toMatch(/recommended/);
   });
 });

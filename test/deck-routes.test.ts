@@ -30,7 +30,7 @@ const RECAP: CallRecap = {
 /** A deal with the recap and options stored the way the queue's apply stores them. */
 async function seedDeck(o: { name?: string; booking?: boolean } = {}) {
   const s = await seedRecapDeal({ name: o.name, booking: o.booking });
-  await env.DB.batch([saveRecapStmt(env.DB, s.deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)))]);
+  await env.DB.batch([saveRecapStmt(env.DB, s.deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)), null)]);
   return s;
 }
 const fakePdf = () => {
@@ -270,7 +270,7 @@ describe("a draft deck", () => {
     const { deal } = await seedDeck();
     await stampDeckFrozen(env.DB, deal.id);
     expect((await getDeal(env.DB, deal.id))!.deckFrozenAt).not.toBeNull();
-    await env.DB.batch([saveRecapStmt(env.DB, deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)))]);
+    await env.DB.batch([saveRecapStmt(env.DB, deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)), null)]);
     expect((await getDeal(env.DB, deal.id))!.deckFrozenAt).toBeNull();
   });
 });

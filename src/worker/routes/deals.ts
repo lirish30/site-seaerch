@@ -13,10 +13,11 @@ import { voidOpenProposals } from "../documents/service";
 import { listCurrentPackages } from "../db/packages";
 import { getSettings } from "../db/settings";
 import { DiscoveryNotesSchema, emptyNotes, hasNotes } from "../sales/notes";
-import { STAGE_ORDER, DealInputError, DealMoveError, createDeal, getDeal, listDeals, moveDeal, openDealFor, saveNotes, saveOptions, type Deal } from "../db/deals";
+import { STAGE_ORDER, DealInputError, DealMoveError, createDeal, getDeal, listDeals, moveDeal, openDealFor, saveNotes, saveOptions, saveRoadmap, type Deal } from "../db/deals";
 
 const StartBody = z.object({ skipCall: z.boolean().optional() }).strict();
 const MoveBody = z.object({ to: z.enum(STAGE_ORDER), lostReason: z.string().trim().max(500).optional() }).strict();
+const RoadmapBody = z.object({ steps: z.array(z.string().trim().min(1).max(200)).min(1).max(6) }).strict();
 const invalid = (error: z.ZodError) => ({ error: "invalid body", fields: z.flattenError(error).fieldErrors });
 
 export const dealRoutes = new Hono<{ Bindings: Env }>();
@@ -137,6 +138,18 @@ dealRoutes.put("/:id/options", async (c) => {
   if (problems.length) return c.json({ error: "invalid options", problems }, 422);
   await saveOptions(c.env.DB, deal.id, offerOf(parsed.data.options, catalog));
   await logActivity(c.env.DB, deal.businessId, "call_recap", "Options edited");
+  return c.json(await getDeal(c.env.DB, deal.id));
+});
+
+/** Logan's edit of the plan's first roadmap: one to six steps, each a short line. */
+dealRoutes.put("/:id/roadmap", async (c) => {
+  const parsed = RoadmapBody.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json(invalid(parsed.error), 400);
+  const deal = await getDeal(c.env.DB, c.req.param("id"));
+  if (!deal) return c.json({ error: "not found" }, 404);
+  if (isClosed(deal)) return c.json({ error: "the deal is closed" }, 409);
+  await saveRoadmap(c.env.DB, deal.id, parsed.data.steps);
+  await logActivity(c.env.DB, deal.businessId, "call_recap", "Roadmap edited");
   return c.json(await getDeal(c.env.DB, deal.id));
 });
 

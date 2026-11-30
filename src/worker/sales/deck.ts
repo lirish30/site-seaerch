@@ -98,10 +98,10 @@ function makeCtx(input: DeckInput): Ctx {
   const keep = KEEP[input.recap.leadType] ?? KEEP.wp_few_broken;
   const atStake = monthlyAtStakeCents(input.notes);
   return {
-    input, price, options, recommended: options[1] ?? null, atStake,
+    input, price, options, recommended: options.find((o) => o.recommended) ?? options[0] ?? null, atStake,
     includes: (key) => input.catalog.find((c) => c.key === key)?.includes ?? [],
     inAnyOption: (...keys) => {
-      const inRec = options[1]?.items.map((i) => i.key) ?? [];
+      const inRec = (options.find((o) => o.recommended) ?? options[0])?.items.map((i) => i.key) ?? [];
       return keys.find((k) => inRec.includes(k)) ?? keys.find((k) => options.some((o) => o.items.some((i) => i.key === k))) ?? null;
     },
     numbersShown: keep.includes("numbers") && atStake !== null,

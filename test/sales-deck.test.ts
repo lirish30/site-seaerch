@@ -22,7 +22,7 @@ const OPTIONS = [opt("a", "Fix it", ["quick_fix"]), opt("b", "Fix it and keep it
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", businessId: "b1", stage: "recommendation_booked", source: "manual", skipCall: true, options: OPTIONS, recommendedOptionId: "b", priceSnapshot: SNAPSHOT, valueCents: null,
-  notes: null, callPrep: null, recap: null, deckFrozenAt: null, lostReason: null, createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null, ...o,
+  notes: null, callPrep: null, recap: null, roadmap: null, deckFrozenAt: null, lostReason: null, createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null, ...o,
 });
 const recap = (leadType: LeadType): CallRecap => ({
   playback: "You get most of your work by word of mouth and you want more water heater jobs.", recommendation: "Fix what is broken first, then keep the site looked after every month.",

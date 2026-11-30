@@ -65,3 +65,35 @@ describe("/api/deals", () => {
     expect((await call("POST", "/api/deals/nope/move", { to: "recommended" })).status).toBe(404);
   });
 });
+
+describe("PUT /api/deals/:id/roadmap", () => {
+  const startDeal = async () => (await (await call("POST", `/api/leads/${(await seedBusiness()).id}/deal`, {})).json<any>());
+
+  it("requires sign-in and a known deal", async () => {
+    expect((await call("PUT", "/api/deals/x/roadmap", { steps: ["a"] }, false)).status).toBe(401);
+    expect((await call("PUT", "/api/deals/nope/roadmap", { steps: ["a"] })).status).toBe(404);
+  });
+
+  it("stores one to six trimmed steps and returns the deal", async () => {
+    const deal = await startDeal();
+    const res = await call("PUT", `/api/deals/${deal.id}/roadmap`, { steps: ["  Fix the phone number.  ", "Add a page.", "Ask for reviews."] });
+    expect(res.status).toBe(200);
+    expect((await res.json<any>()).roadmap).toEqual(["Fix the phone number.", "Add a page.", "Ask for reviews."]);
+    expect((await (await call("GET", `/api/deals/${deal.id}`)).json<any>()).roadmap).toHaveLength(3);
+  });
+
+  it("seven steps, none, a blank one or an over-long one is a 400", async () => {
+    const deal = await startDeal();
+    const put = (steps: unknown) => call("PUT", `/api/deals/${deal.id}/roadmap`, { steps });
+    expect((await put(Array.from({ length: 7 }, (_, i) => `Step ${i}`))).status).toBe(400);
+    expect((await put([])).status).toBe(400);
+    expect((await put(["ok", "   "])).status).toBe(400);
+    expect((await put(["x".repeat(201)])).status).toBe(400);
+  });
+
+  it("a closed deal is a 409", async () => {
+    const deal = await startDeal();
+    await call("POST", `/api/deals/${deal.id}/move`, { to: "lost", lostReason: "went quiet" });
+    expect((await call("PUT", `/api/deals/${deal.id}/roadmap`, { steps: ["a"] })).status).toBe(409);
+  });
+});

@@ -28,7 +28,7 @@ const OPTIONS: Option[] = [
 ];
 const mkDeal = (o: Partial<Deal> = {}, catalog = CATALOG): Deal => ({
   id: "abcdef12-0000-4000-8000-000000000000", businessId: "biz1", stage: "recommended", source: "manual", skipCall: false, options: OPTIONS, recommendedOptionId: "b",
-  priceSnapshot: catalog.map(snapshotOf), valueCents: null, notes: null, callPrep: null, recap: null, deckFrozenAt: null, lostReason: null,
+  priceSnapshot: catalog.map(snapshotOf), valueCents: null, notes: null, callPrep: null, recap: null, roadmap: null, deckFrozenAt: null, lostReason: null,
   createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null, ...o,
 });
 const NOW = new Date("2026-12-01T17:00:00.000Z");
