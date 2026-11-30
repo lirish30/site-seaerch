@@ -11,6 +11,8 @@ export type CitationStatus = "todo" | "listed" | "needs_fix" | "not_applicable";
 export interface SeoProfile {
   businessId: string; siteId: string | null; placeId: string | null; mapsUrl: string | null; napName: string; napAddress: string; napPhone: string; lat: number | null; lng: number | null;
   trade: string; towns: string[]; gridKm: number; status: ProfileStatus; lastWatchOn: string | null;
+  /** Roughly how many jobs the client finishes a month, as the owner tells it, or null when not given. The report's review rate divides by it. */
+  jobsPerMonth: number | null;
   /** The result of the last name, address and phone check, as the text the checker stored (not read here). */
   napResult: string | null;
   createdAt: string; updatedAt: string;
@@ -42,6 +44,7 @@ const bool = (n: number | null): boolean | null => (n === null ? null : !!n);
 interface ProfileRow {
   business_id: string; site_id: string | null; place_id: string | null; maps_url: string | null; nap_name: string; nap_address: string; nap_phone: string; lat: number | null; lng: number | null;
   trade: string; towns: string; grid_km: number; status: ProfileStatus; last_watch_on: string | null; nap_result: string | null; created_at: string; updated_at: string;
+  jobs_per_month: number | null;
 }
 
 const parseList = (s: string): string[] => {
@@ -51,12 +54,13 @@ const parseList = (s: string): string[] => {
 const toProfile = (r: ProfileRow): SeoProfile => ({
   businessId: r.business_id, siteId: r.site_id, placeId: r.place_id, mapsUrl: r.maps_url, napName: r.nap_name, napAddress: r.nap_address, napPhone: r.nap_phone, lat: r.lat, lng: r.lng,
   trade: r.trade, towns: parseList(r.towns), gridKm: r.grid_km, status: r.status, lastWatchOn: r.last_watch_on, napResult: r.nap_result, createdAt: r.created_at, updatedAt: r.updated_at,
+  jobsPerMonth: r.jobs_per_month ?? null,
 });
 
 /** The patchable profile fields and their columns; `towns` is stored as JSON. */
 const PROFILE_COLUMNS = {
   siteId: "site_id", placeId: "place_id", mapsUrl: "maps_url", napName: "nap_name", napAddress: "nap_address", napPhone: "nap_phone", lat: "lat", lng: "lng", trade: "trade", towns: "towns",
-  gridKm: "grid_km", status: "status", lastWatchOn: "last_watch_on", napResult: "nap_result",
+  gridKm: "grid_km", status: "status", lastWatchOn: "last_watch_on", napResult: "nap_result", jobsPerMonth: "jobs_per_month",
 } as const;
 
 export async function getProfile(db: D1Database, businessId: string): Promise<SeoProfile | null> {

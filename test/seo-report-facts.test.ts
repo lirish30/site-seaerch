@@ -4,7 +4,7 @@ import {
   addKeyword, ensureCitations, insertContentSlots, setCitation, setKeywordActive, setReviewStatus, upsertProfile, upsertRankCheck, upsertReviews, upsertSnapshot, listReviews,
   type ContentItem, type ContentKind, type ContentStatus, type RankPoint,
 } from "../src/worker/db/seo";
-import { buildSeoFacts, plainSeoSummary, SeoReportFacts } from "../src/worker/seo/reportFacts";
+import { buildSeoFacts, plainSeoSummary, reviewRate, SeoReportFacts } from "../src/worker/seo/reportFacts";
 import { CITATION_DIRECTORIES } from "../src/worker/seo/nap";
 import { seedClient } from "./fixtures/clients";
 
@@ -192,7 +192,7 @@ describe("buildSeoFacts: the Google profile", () => {
     await withPreviousCheck(s.businessId);
     await snap(s.businessId, "2026-11-01", 40, 4.5);
     await snap(s.businessId, "2026-12-01", 43, 4.7);
-    expect((await build(s.businessId)).gbp).toEqual({ rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2 });
+    expect((await build(s.businessId)).gbp).toEqual({ rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2, jobsPerMonth: null });
   });
 
   it("claims no gain in a first report (no earlier rank check), even when an earlier snapshot makes one possible", async () => {
@@ -203,7 +203,7 @@ describe("buildSeoFacts: the Google profile", () => {
     await snap(s.businessId, "2026-12-01", 43, 4.7);
     const f = await build(s.businessId);
     expect(f.previousRankAsOf).toBeNull();
-    expect(f.gbp).toEqual({ rating: 4.7, reviewCount: 43, reviewsGained: null, ratingChange: 0.2 });
+    expect(f.gbp).toEqual({ rating: 4.7, reviewCount: 43, reviewsGained: null, ratingChange: 0.2, jobsPerMonth: null });
     const text = plainSeoSummary(f);
     expect(text).toContain("first check, so nothing to compare yet");
     expect(text).not.toMatch(/gained|since the previous check/);
@@ -217,7 +217,7 @@ describe("buildSeoFacts: the Google profile", () => {
     expect((await build(fell.businessId)).gbp).toMatchObject({ reviewCount: 41, reviewsGained: null });
     const first = await client();
     await snap(first.businessId, "2026-12-01", 43, 4.2);
-    expect((await build(first.businessId)).gbp).toEqual({ rating: 4.2, reviewCount: 43, reviewsGained: null, ratingChange: null });
+    expect((await build(first.businessId)).gbp).toEqual({ rating: 4.2, reviewCount: 43, reviewsGained: null, ratingChange: null, jobsPerMonth: null });
     const same = await client();
     await withPreviousCheck(same.businessId);
     await snap(same.businessId, "2026-11-01", 43);
@@ -232,11 +232,11 @@ describe("buildSeoFacts: the Google profile", () => {
     await snap(s.businessId, "2026-11-30", 43);
     expect((await build(s.businessId)).gbp).toMatchObject({ reviewCount: 43, reviewsGained: 3 });
     const none = await client();
-    expect((await build(none.businessId)).gbp).toEqual({ rating: null, reviewCount: null, reviewsGained: null, ratingChange: null });
+    expect((await build(none.businessId)).gbp).toEqual({ rating: null, reviewCount: null, reviewsGained: null, ratingChange: null, jobsPerMonth: null });
     const missing = await client();
     await snap(missing.businessId, "2026-11-01", 40, null);
     await snap(missing.businessId, "2026-12-01", null, null);
-    expect((await build(missing.businessId)).gbp).toEqual({ rating: null, reviewCount: null, reviewsGained: null, ratingChange: null });
+    expect((await build(missing.businessId)).gbp).toEqual({ rating: null, reviewCount: null, reviewsGained: null, ratingChange: null, jobsPerMonth: null });
   });
 });
 
@@ -328,6 +328,12 @@ describe("plainSeoSummary", () => {
   type SeoReportFacts = import("../src/worker/seo/reportFacts").SeoReportFacts;
   const words = /\b(improved|up|down)\b/i;
 
+  it("states the review rate only when reviews gained and jobs a month are both known", () => {
+    expect(plainSeoSummary(base())).not.toMatch(/jobs a month/);
+    expect(plainSeoSummary(base({ gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2, jobsPerMonth: 10 } }))).toContain("about 30% of the roughly 10 jobs a month on file");
+    expect(plainSeoSummary(base({ gbp: { rating: 4.7, reviewCount: 43, reviewsGained: null, ratingChange: 0.2, jobsPerMonth: 10 } }))).not.toMatch(/jobs a month/);
+  });
+
   it("with a previous check states both counts, and is short, plain and promise-free", () => {
     const text = plainSeoSummary(base());
     expect(text).toContain("November 2026");
@@ -394,5 +400,16 @@ describe("plainSeoSummary", () => {
     expect(clean).not.toMatch(/did not match|could not be found/);
     // The last sentence to go when the 600 characters run out is the clean result.
     expect(plainSeoSummary(base({ nap: { phone: "match", address: "match", name: "match" } }))).not.toMatch(/did not match|could not be found/);
+  });
+});
+
+describe("reviewRate", () => {
+  it("is reviews gained over jobs a month as a whole percentage, null when either is missing", () => {
+    expect(reviewRate({ reviewsGained: 30, jobsPerMonth: 100 })).toBe(30);
+    expect(reviewRate({ reviewsGained: 1, jobsPerMonth: 3 })).toBe(33);
+    expect(reviewRate({ reviewsGained: 0, jobsPerMonth: 40 })).toBe(0);
+    expect(reviewRate({ reviewsGained: null, jobsPerMonth: 40 })).toBeNull();
+    expect(reviewRate({ reviewsGained: 4, jobsPerMonth: null })).toBeNull();
+    expect(reviewRate({ reviewsGained: 4 })).toBeNull();
   });
 });

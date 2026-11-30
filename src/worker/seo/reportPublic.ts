@@ -35,7 +35,8 @@ export interface PublicSeoReport {
   rankAsOf: string | null;
   previousRankAsOf: string | null;
   terms: PublicSeoTerm[];
-  gbp: { rating: number | null; reviewCount: number | null; reviewsGained: number | null; ratingChange: number | null };
+  /** `jobsPerMonth` is the owner's rough figure, there only so the page can show a review rate; null when not given. */
+  gbp: { rating: number | null; reviewCount: number | null; reviewsGained: number | null; ratingChange: number | null; jobsPerMonth: number | null };
   /** Counts only: the reviews first seen in the month and how many have a reply posted. */
   reviews: { seen: number; posted: number };
   content: { published: { kind: "page" | "post" | "gbp_post"; title: string }[] };
@@ -75,7 +76,7 @@ export async function publicSeoReport(env: Pick<Env, "DB">, token: string, now: 
     terms: f.terms.map((t) => ({
       term: t.term, town: t.town, points: t.points.map((p) => ({ pos: p.pos, ok: p.ok })), measured: t.measured, visible: t.visible, previousVisible: t.previousVisible,
     })),
-    gbp: { rating: f.gbp.rating, reviewCount: f.gbp.reviewCount, reviewsGained: f.gbp.reviewsGained, ratingChange: f.gbp.ratingChange },
+    gbp: { rating: f.gbp.rating, reviewCount: f.gbp.reviewCount, reviewsGained: f.gbp.reviewsGained, ratingChange: f.gbp.ratingChange, jobsPerMonth: f.gbp.jobsPerMonth ?? null },
     reviews: { seen: f.reviews.seen, posted: f.reviews.posted },
     content: { published: f.content.published.map((c) => ({ kind: c.kind, title: c.title })) },
     citations: f.citations ? { listed: f.citations.listed, needsFix: f.citations.needsFix, todo: f.citations.todo } : null,

@@ -46,10 +46,11 @@ export function ProfileForm({ clientId, clientName, clientAddress, data, sites, 
   const [townText, setTownText] = useState((p?.towns ?? []).join(", "));
   const [gridKm, setGridKm] = useState(String(p?.gridKm ?? 3));
   const [siteId, setSiteId] = useState(p?.siteId ?? "");
+  const [jobs, setJobs] = useState(p?.jobsPerMonth != null ? String(p.jobsPerMonth) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  useEffect(() => { setPicked(p?.placeId ?? null); setTrade(p?.trade ?? ""); setTownText((p?.towns ?? []).join(", ")); setGridKm(String(p?.gridKm ?? 3)); setSiteId(p?.siteId ?? ""); }, [p?.placeId, p?.trade, p?.gridKm, p?.siteId, p?.towns.join("|")]);
+  useEffect(() => { setPicked(p?.placeId ?? null); setTrade(p?.trade ?? ""); setTownText((p?.towns ?? []).join(", ")); setGridKm(String(p?.gridKm ?? 3)); setSiteId(p?.siteId ?? ""); setJobs(p?.jobsPerMonth != null ? String(p.jobsPerMonth) : ""); }, [p?.placeId, p?.trade, p?.gridKm, p?.siteId, p?.jobsPerMonth, p?.towns.join("|")]);
 
   async function search() {
     if (searching) return;
@@ -67,8 +68,10 @@ export function ProfileForm({ clientId, clientName, clientAddress, data, sites, 
     if (!picked) { setError("Search Google for the business and pick the right one first."); return; }
     if (list.length > MAX_TOWNS) { setError(`Use at most ${MAX_TOWNS} towns.`); return; }
     if (!Number.isFinite(km)) { setError("Give the grid spacing as a number of kilometres."); return; }
+    const jobsN = jobs.trim() === "" ? null : Number(jobs);
+    if (jobsN !== null && (!Number.isInteger(jobsN) || jobsN < 1)) { setError("Give jobs a month as a whole number, or leave it empty."); return; }
     setBusy(true); setError(""); setSaved(false);
-    try { await seoApi.saveProfile(clientId, { placeId: picked, trade, towns: list, gridKm: km, ...(siteId ? { siteId } : {}) }); setSaved(true); await onSaved(); }
+    try { await seoApi.saveProfile(clientId, { placeId: picked, trade, towns: list, gridKm: km, jobsPerMonth: jobsN, ...(siteId ? { siteId } : {}) }); setSaved(true); await onSaved(); }
     catch (err) { setError(sentence(err, "Couldn’t save the profile. Try again.")); }
     finally { setBusy(false); }
   }
@@ -111,8 +114,11 @@ export function ProfileForm({ clientId, clientName, clientAddress, data, sites, 
             <label className="deal-field" htmlFor={`sx-towns-${clientId}`}><span>Towns served (up to {MAX_TOWNS}, separated by commas)</span>
               <input id={`sx-towns-${clientId}`} value={townText} placeholder="Tigard, Beaverton" autoComplete="off" onChange={(e) => { setTownText(e.target.value); setSaved(false); }} />
             </label>
-            <label className="deal-field" htmlFor={`sx-km-${clientId}`}><span>Grid spacing, in km (1 to 10)</span>
+            <label className="deal-field" htmlFor={`sx-km-${clientId}`}><span>Grid spacing, in km (1 to 10). Wide enough to cover the whole service area</span>
               <input id={`sx-km-${clientId}`} type="number" inputMode="decimal" min={1} max={10} step={0.5} value={gridKm} onChange={(e) => { setGridKm(e.target.value); setSaved(false); }} />
+            </label>
+            <label className="deal-field" htmlFor={`sx-jobs-${clientId}`}><span>Jobs finished a month, roughly (for the review rate)</span>
+              <input id={`sx-jobs-${clientId}`} type="number" inputMode="numeric" min={1} step={1} value={jobs} placeholder="100" onChange={(e) => { setJobs(e.target.value); setSaved(false); }} />
             </label>
             {sites.length > 0 && (
               <label className="deal-field" htmlFor={`sx-site-${clientId}`}><span>Site to check against the listing</span>

@@ -48,6 +48,8 @@ export const SeoReportFacts = z.object({
     /** The rise in the review count since the snapshot before, null when it fell, there is no earlier snapshot, or this is the first report (no earlier rank check, so nothing is compared). */
     reviewsGained: Count.nullable(),
     ratingChange: z.number().min(-5).max(5).nullable(),
+    /** Roughly how many jobs the client finishes a month, from the profile when the report was made. Absent (a report frozen before it) or null: no review rate is shown. */
+    jobsPerMonth: Count.nullable().optional(),
   }),
   /** Reviews first seen in the month: how many, how many have a reply posted, and how many low ones still wait for an answer. Counts only. */
   reviews: z.object({ seen: Count, posted: Count, needsYou: Count }),
@@ -156,7 +158,7 @@ export async function buildSeoFacts(env: Env, businessId: string, period: string
     version: 1, period, label: periodLabel("monthly", period), clientName: name.slice(0, 200),
     rankAsOf: earliest(terms.map((t) => t.asOf)), previousRankAsOf,
     terms: terms.map((t) => t.fact),
-    gbp: { rating: current?.rating ?? null, reviewCount: current?.reviewCount ?? null, reviewsGained: gained, ratingChange: change },
+    gbp: { rating: current?.rating ?? null, reviewCount: current?.reviewCount ?? null, reviewsGained: gained, ratingChange: change, jobsPerMonth: profile?.jobsPerMonth ?? null },
     reviews: {
       seen: seen.length, posted: seen.filter((r) => r.replyStatus === "posted").length,
       needsYou: seen.filter((r) => r.flagged && r.replyStatus !== "posted" && r.replyStatus !== "skipped").length,
@@ -173,6 +175,15 @@ export async function buildSeoFacts(env: Env, businessId: string, period: string
     traffic: await trafficFor(env.DB, businessId, period),
     generatedAt: now.toISOString(),
   });
+}
+
+/**
+ * Reviews gained as a whole-number percentage of the jobs a month on file, or null when either is not known (or no jobs are on file). The SOP's target is about 30%.
+ * Reviews gained run from one snapshot to the next, which is close to a month but not exactly one, so this is "about", never exact.
+ */
+export function reviewRate(g: { reviewsGained: number | null; jobsPerMonth?: number | null }): number | null {
+  if (g.reviewsGained === null || g.jobsPerMonth == null || g.jobsPerMonth <= 0) return null;
+  return Math.round((g.reviewsGained / g.jobsPerMonth) * 100);
 }
 
 // --- the plain summary -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -207,6 +218,8 @@ export function plainSeoSummary(f: SeoReportFacts): string {
   if (g.reviewCount !== null) lines.push(`The Google profile shows ${plural(g.reviewCount, "review", "reviews")}${g.rating !== null ? `, rated ${g.rating} out of 5` : ""}.`);
   else if (g.rating !== null) lines.push(`The Google profile is rated ${g.rating} out of 5.`);
   if (g.reviewsGained !== null) lines.push(g.reviewsGained > 0 ? `It gained ${plural(g.reviewsGained, "review", "reviews")} since the previous check.` : "It gained no new reviews since the previous check.");
+  const rate = reviewRate(g);
+  if (rate !== null) lines.push(`That is about ${rate}% of the roughly ${plural(g.jobsPerMonth!, "job", "jobs")} a month on file.`);
 
   // A part of the name check that did not match matters more than the counts after it, so it comes before them; a clean result is the last thing said, if there is room.
   const parts: (keyof NonNullable<SeoReportFacts["nap"]>)[] = ["name", "address", "phone"];

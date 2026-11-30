@@ -70,6 +70,7 @@ const INSTRUCTIONS = [
   "post: an answer-style post for the business's own website. Open with the answer to the question the topic asks, in the first sentence, then explain it. Aim for 250 to 500 words.",
   "gbp_post: a Google Business Profile post. One or two short paragraphs of plain text, 1500 characters at most, and metaTitle and metaDescription must both be empty strings.",
   "Write in plain language, the way the owner would explain it to a neighbour. Be specific about the work and the area named in the topic, and nothing more specific than that.",
+  "For a page about a town, aim to pass the swap test: if another town's name could be swapped in and the page would read the same, it is too generic. Say only what you are sure is true of that town; never guess. Where the owner should add their own detail from jobs there (photos, a review, a common local problem), put a line starting with '[Owner to add:' so Logan fills it in or removes it before publishing.",
   "Never invent anything: no reviews or quotes from customers, awards, licences or certifications, prices, statistics, years in business, number of customers or jobs, or staff names. If you do not know a fact, leave it out.",
   "Never promise a ranking or a result: no guarantee, no #1, no number one, no 'best in' a place, no 'first page of Google'.",
   "Do not include a phone number, an email address, a dollar amount, a link, a script or an iframe. Do not use any HTML.",

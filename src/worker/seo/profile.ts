@@ -56,13 +56,16 @@ function checkTowns(towns: string[]): string[] {
   return out;
 }
 
+/** The most jobs a month the profile accepts: a sanity cap, not a business rule. */
+export const MAX_JOBS_PER_MONTH = 100000;
+
 /**
  * Ties the client to a Google place and sets how it is watched. `lat`, `lng`, the maps link and the name, address and phone are taken from Google's details for `placeId`; a place Google
  * no longer knows, or gives no location for, is refused and nothing is written. A client's first setup is `setup` status; setting up again keeps a watch that is already running, and a
  * different place forgets the last name, address and phone check (it was about the old one). The citation list is made if the client has none.
  */
 export async function setupProfile(
-  env: Env, businessId: string, o: { placeId: string; trade: string; towns: string[]; gridKm: number; siteId?: string }, now: string,
+  env: Env, businessId: string, o: { placeId: string; trade: string; towns: string[]; gridKm: number; siteId?: string; jobsPerMonth?: number | null }, now: string,
 ): Promise<SeoProfile> {
   const trade = typeof o.trade === "string" ? tidy(o.trade) : "";
   if (trade.length < MIN_TEXT || trade.length > MAX_TEXT) throw new SeoRefusal(`The trade must be ${MIN_TEXT} to ${MAX_TEXT} characters.`);
@@ -70,6 +73,9 @@ export async function setupProfile(
   const towns = checkTowns(o.towns);
   if (typeof o.gridKm !== "number" || !Number.isFinite(o.gridKm) || o.gridKm < MIN_GRID_KM || o.gridKm > MAX_GRID_KM) {
     throw new SeoRefusal(`The grid spacing must be between ${MIN_GRID_KM} and ${MAX_GRID_KM} km.`);
+  }
+  if (o.jobsPerMonth !== undefined && o.jobsPerMonth !== null && (!Number.isInteger(o.jobsPerMonth) || o.jobsPerMonth < 1 || o.jobsPerMonth > MAX_JOBS_PER_MONTH)) {
+    throw new SeoRefusal(`Jobs a month must be a whole number from 1 to ${MAX_JOBS_PER_MONTH.toLocaleString("en-US")}, or left empty.`);
   }
   const placeId = typeof o.placeId === "string" ? o.placeId.trim() : "";
   if (!placeId || placeId.length > 300) throw new SeoRefusal("Pick a place first.");
@@ -87,6 +93,7 @@ export async function setupProfile(
     placeId, mapsUrl: details.mapsUrl, napName: details.name, napAddress: details.address, napPhone: details.phone ?? "", lat: details.lat, lng: details.lng,
     trade, towns, gridKm: o.gridKm,
     ...(o.siteId !== undefined ? { siteId: o.siteId } : {}),
+    ...(o.jobsPerMonth !== undefined ? { jobsPerMonth: o.jobsPerMonth } : {}),
     ...(existing ? {} : { status: "setup" as const }),
     ...(existing && existing.placeId !== placeId ? { napResult: null } : {}),
   }, now);

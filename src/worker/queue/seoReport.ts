@@ -85,7 +85,7 @@ function factLines(f: SeoReportFacts): string {
   }
   if (!f.terms.length) lines.push("No search terms are being checked.");
   const g = f.gbp;
-  lines.push(`Google profile: ${known(g.reviewCount, "reviews")}; ${known(g.rating, "rating")}; ${g.reviewsGained === null ? "reviews gained not known" : `reviews gained ${g.reviewsGained}`}${g.ratingChange === null ? "" : `; rating change ${g.ratingChange}`}`);
+  lines.push(`Google profile: ${known(g.reviewCount, "reviews")}; ${known(g.rating, "rating")}; ${g.reviewsGained === null ? "reviews gained not known" : `reviews gained ${g.reviewsGained}`}${g.ratingChange === null ? "" : `; rating change ${g.ratingChange}`}${g.jobsPerMonth == null ? "" : `; roughly ${g.jobsPerMonth} jobs finished a month (owner's figure), so reviews gained are about ${g.reviewsGained === null ? "unknown" : `${Math.round((g.reviewsGained / g.jobsPerMonth) * 100)}%`} of jobs; about 30% is a healthy rate`}`);
   lines.push(`Reviews first seen this month: ${f.reviews.seen}; replies posted ${f.reviews.posted}; low-rated reviews still needing an answer ${f.reviews.needsYou}`);
   lines.push(`Content: published ${f.content.published.length}${f.content.published.length ? ` (${f.content.published.map((c) => `${c.kind.replace("_", " ")} "${c.title}"`).join("; ")})` : ""}; written and waiting ${f.content.drafted}; still to write ${f.content.planned}`);
   lines.push(f.citations ? `Directory listings: confirmed ${f.citations.listed}; need fixing ${f.citations.needsFix}; still to do ${f.citations.todo}` : "Directory listings: not measured");
