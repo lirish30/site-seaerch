@@ -91,3 +91,16 @@ export function contactOf(f: ProposalForm): { name: string; email: string } | nu
 export const isProposalDirty = (f: ProposalForm, current: Document | null, d: ProposalDefaults): boolean =>
   JSON.stringify(normalised(f)) !== JSON.stringify(normalised(formOf(current, d)));
 const normalised = (f: ProposalForm) => ({ ...f, scopeNotes: f.scopeNotes.trim(), extraAssumptions: lines(f.extraAssumptions), extraOutOfScope: lines(f.extraOutOfScope), contactName: f.contactName.trim(), contactEmail: f.contactEmail.trim() });
+
+export const ROADMAP_CHANGED = "The roadmap changed on the Recap tab. Save the proposal again to use it.";
+
+/**
+ * The roadmap the Proposal tab shows: what the saved proposal holds (that is what goes to the client), else the deal's own while there is none. `stale` is a draft whose roadmap no longer
+ * matches the deal's, so saving it again would change it; a sent proposal cannot be saved again, so it never is.
+ */
+export function proposalRoadmap(doc: Pick<Document, "status" | "content"> | null, dealRoadmap: string[] | null): { steps: string[]; stale: boolean } {
+  const deal = dealRoadmap ?? [];
+  const held = doc?.content.plan?.roadmap;
+  if (!held) return { steps: deal, stale: false };
+  return { steps: held, stale: doc!.status === "draft" && (held.length !== deal.length || held.some((s, i) => s !== deal[i])) };
+}

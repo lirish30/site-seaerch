@@ -9,7 +9,8 @@ import { OptionsEditSchema, offerOf, optionProblems, requestCallRecap } from "..
 import { parseConfig } from "../booking/config";
 import { bookRecommendation, suggestFollowups } from "../booking/followup";
 import { bookingFor, markBookingHeld } from "../db/bookings";
-import { voidOpenProposals } from "../documents/service";
+import { voidOpenProposals, withdrawSendApprovals } from "../documents/service";
+import { listForDeal } from "../db/documents";
 import { listCurrentPackages } from "../db/packages";
 import { getSettings } from "../db/settings";
 import { DiscoveryNotesSchema, emptyNotes, hasNotes } from "../sales/notes";
@@ -141,13 +142,18 @@ dealRoutes.put("/:id/options", async (c) => {
   return c.json(await getDeal(c.env.DB, deal.id));
 });
 
-/** Logan's edit of the plan's first roadmap: one to six steps, each a short line. */
+/**
+ * Logan's edit of the plan's first roadmap: one to six steps, each a short line. A saved draft keeps the roadmap it was saved with, so its waiting send approval is withdrawn first (as a
+ * draft edit does): approved after this, it would send the old roadmap. Saving the proposal again takes the new one.
+ */
 dealRoutes.put("/:id/roadmap", async (c) => {
   const parsed = RoadmapBody.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) return c.json(invalid(parsed.error), 400);
   const deal = await getDeal(c.env.DB, c.req.param("id"));
   if (!deal) return c.json({ error: "not found" }, 404);
   if (isClosed(deal)) return c.json({ error: "the deal is closed" }, 409);
+  const drafts = (await listForDeal(c.env.DB, deal.id)).filter((d) => d.status === "draft").map((d) => d.id);
+  await withdrawSendApprovals(c.env.DB, drafts, "the roadmap was edited after the proposal was sent for approval");
   await saveRoadmap(c.env.DB, deal.id, parsed.data.steps);
   await logActivity(c.env.DB, deal.businessId, "call_recap", "Roadmap edited");
   return c.json(await getDeal(c.env.DB, deal.id));

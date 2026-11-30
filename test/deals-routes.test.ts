@@ -2,6 +2,9 @@ import { SELF, env } from "cloudflare:test";
 import { describe, it, expect, beforeAll } from "vitest";
 import { seedBusiness } from "./fixtures/cro";
 import { listActivity } from "../src/worker/db/activity";
+import { createApproval } from "../src/worker/db/approvals";
+import { createDraft } from "../src/worker/db/documents";
+import { proposal, seedDeal } from "./fixtures/documents";
 
 let cookie = "";
 beforeAll(async () => {
@@ -89,6 +92,20 @@ describe("PUT /api/deals/:id/roadmap", () => {
     expect((await put([])).status).toBe(400);
     expect((await put(["ok", "   "])).status).toBe(400);
     expect((await put(["x".repeat(201)])).status).toBe(400);
+  });
+
+  it("withdraws a waiting send approval for the deal's draft (the draft holds the old roadmap), and leaves another deal's alone", async () => {
+    const pendingSend = async () => {
+      const s = await seedDeal();
+      const draft = await createDraft(env.DB, { dealId: s.dealId, businessId: s.businessId, optionId: "b", content: proposal() });
+      const a = await createApproval(env.DB, { kind: "proposal.send", title: "Send the proposal", preview: "x", payload: { documentId: draft.id }, record_type: "deal", record_id: s.dealId, drafted_by: "logan" });
+      return { dealId: s.dealId, approvalId: a.id };
+    };
+    const status = async (id: string) => (await env.DB.prepare(`SELECT status, decision_note FROM approvals WHERE id = ?`).bind(id).first<{ status: string; decision_note: string | null }>())!;
+    const mine = await pendingSend(), other = await pendingSend();
+    expect((await call("PUT", `/api/deals/${mine.dealId}/roadmap`, { steps: ["Fix the phone number."] })).status).toBe(200);
+    expect(await status(mine.approvalId)).toEqual({ status: "rejected", decision_note: "the roadmap was edited after the proposal was sent for approval" });
+    expect((await status(other.approvalId)).status).toBe("pending");
   });
 
   it("a closed deal is a 409", async () => {

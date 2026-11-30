@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contactOf, depositLine, editsOf, formOf, isProposalDirty, proposalSteps, sendBlockers } from "../src/client/proposalView";
+import { ROADMAP_CHANGED, contactOf, depositLine, editsOf, formOf, isProposalDirty, proposalRoadmap, proposalSteps, sendBlockers } from "../src/client/proposalView";
 import { DEFAULT_ASSUMPTIONS, DEFAULT_OUT_OF_SCOPE } from "../src/worker/documents/proposal";
 import type { Document } from "../src/worker/db/documents";
 import { planProposal, proposal } from "./fixtures/documents";
@@ -121,5 +121,32 @@ describe("a plan proposal in the owner's view", () => {
     const signed = doc({ status: "signed", content: withExtras, paidAt: null });
     expect(depositLine(signed, null)?.text).toBe("First month $129: not created");
     expect(proposalSteps(signed, 0, true).at(-1)?.label).toBe("First month paid");
+  });
+});
+
+describe("proposalRoadmap", () => {
+  const withRoadmap = (roadmap: string[], o: Partial<Document> = {}) => doc({ content: { ...proposal(), plan: { founding: false, roadmap } }, ...o });
+
+  it("no draft yet: the deal's roadmap, nothing stale", () => {
+    expect(proposalRoadmap(null, ["A", "B"])).toEqual({ steps: ["A", "B"], stale: false });
+    expect(proposalRoadmap(null, null)).toEqual({ steps: [], stale: false });
+  });
+
+  it("a saved draft: the roadmap it holds, not the deal's, and stale when they differ", () => {
+    expect(proposalRoadmap(withRoadmap(["A", "B"]), ["A", "B"])).toEqual({ steps: ["A", "B"], stale: false });
+    expect(proposalRoadmap(withRoadmap(["A", "B"]), ["A", "C"])).toEqual({ steps: ["A", "B"], stale: true });
+    expect(proposalRoadmap(withRoadmap(["A"]), null)).toEqual({ steps: ["A"], stale: true });
+  });
+
+  it("a sent proposal shows what it holds; it cannot be saved again, so it is never stale", () => {
+    expect(proposalRoadmap(withRoadmap(["A"], { status: "sent" }), ["B"])).toEqual({ steps: ["A"], stale: false });
+  });
+
+  it("a draft with no plan section falls back to the deal's roadmap", () => {
+    expect(proposalRoadmap(doc(), ["A"])).toEqual({ steps: ["A"], stale: false });
+  });
+
+  it("the hint says what to do", () => {
+    expect(ROADMAP_CHANGED).toBe("The roadmap changed on the Recap tab. Save the proposal again to use it.");
   });
 });

@@ -5,7 +5,7 @@ import { Banner, Card, Chip, Empty, type Tone } from "../components/ds";
 import Icon from "../components/Icon";
 import { optionSummary } from "../dealView";
 import { dollars, formatPrice, type Package } from "../packagesView";
-import { contactOf, depositLine, editsOf, proposalSteps, sendBlockers, type ProposalForm } from "../proposalView";
+import { ROADMAP_CHANGED, contactOf, depositLine, editsOf, proposalRoadmap, proposalSteps, sendBlockers, type ProposalForm } from "../proposalView";
 import type { Deal } from "../../worker/db/deals";
 import type { Document } from "../../worker/db/documents";
 import type { InvoiceRow } from "../../worker/db/invoices";
@@ -144,6 +144,8 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
   const set = (patch: Partial<ProposalForm>) => { setForm({ ...form, ...patch }); pa.clear(); };
   // The document shows what is saved when it matches the option picked; otherwise what the option will hold, from the catalog.
   const saved = current && current.optionId === form.optionId ? current.content : null;
+  // What the saved proposal holds is what goes to the client, so that is what is shown once there is one.
+  const roadmap = proposalRoadmap(current, deal.roadmap);
   const pkgs = saved ? saved.packages : (option?.items ?? []).map((i) => {
     const p = catalog.find((c) => c.key === i.key);
     return { key: i.key, name: p?.name ?? i.key, priceLine: p ? formatPrice(p) : "", includes: p?.includes ?? [] };
@@ -249,9 +251,10 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
           {isPlan && (
             <section className="slx-doc-sec">
               <div className="slx-sec-head"><span className="slx-num">{++n}</span><h3>Roadmap</h3></div>
-              {deal.roadmap && deal.roadmap.length > 0
-                ? <ol className="slx-dots">{deal.roadmap.map((step, i) => <li key={i}>{step}</li>)}</ol>
+              {roadmap.steps.length > 0
+                ? <ol className="slx-dots">{roadmap.steps.map((step, i) => <li key={i}>{step}</li>)}</ol>
                 : <p className="slx-hint">No roadmap yet. The proposal shows it, so add it on the Recap tab.</p>}
+              {roadmap.stale && <Banner tone="warning" title={ROADMAP_CHANGED} />}
               <p className="slx-hint">Edit it on the Recap tab.</p>
             </section>
           )}
