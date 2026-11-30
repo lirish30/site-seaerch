@@ -15,12 +15,13 @@ describe("/api/packages", () => {
   });
   it("lists the current catalog and saves a price as the next version", async () => {
     const list = await (await call("GET", "/api/packages")).json<any[]>();
-    expect(list).toHaveLength(12);
+    expect(list).toHaveLength(13);
+    expect(list[0].key).toBe("siteline_plan");
     const res = await call("PUT", "/api/packages/starter_site", { priceCents: 429700 });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ key: "starter_site", version: 2, priceCents: 429700, fromPrice: true });
+    expect(await res.json()).toMatchObject({ key: "starter_site", version: 3, priceCents: 429700, fromPrice: true });
     const again = await (await call("GET", "/api/packages")).json<any[]>();
-    expect(again.find((p) => p.key === "starter_site").version).toBe(2);
+    expect(again.find((p) => p.key === "starter_site").version).toBe(3);
   });
   it("refuses a bad price, an empty patch and an unknown package", async () => {
     expect((await call("PUT", "/api/packages/care", { priceCents: -1 })).status).toBe(400);

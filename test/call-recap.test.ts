@@ -17,6 +17,7 @@ import { optionTotals } from "../src/worker/sales/options";
 import { claimById } from "./fixtures/draftTask";
 import { NOTES, seedRecapDeal } from "./fixtures/deal";
 import { resetBookingTables } from "./fixtures/booking";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 let cookie = "";
 beforeAll(async () => {
@@ -50,6 +51,7 @@ async function queued(dealId: string) {
 const split = (text: string) => { const i = text.indexOf("<untrusted_site_content>"); return { instructions: text.slice(0, i), untrusted: text.slice(i) }; };
 
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   await env.DB.prepare(`DELETE FROM meetings`).run();
   await resetBookingTables();
   await env.DB.batch(["claude_tasks", "agent_actions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
@@ -228,7 +230,7 @@ describe("call.recap kind", () => {
     expect(stored.recommendedOptionId).toBe("b");
     // Prices come from the catalog snapshot: every package used, current version, nothing else.
     expect(stored.priceSnapshot.map((s) => s.key)).toEqual(["quick_fix", "care", "local_seo"]);
-    expect(stored.priceSnapshot.find((s) => s.key === "quick_fix")).toMatchObject({ version: 1, priceCents: 79700, name: "Quick Fix" });
+    expect(stored.priceSnapshot.find((s) => s.key === "quick_fix")).toMatchObject({ version: 3, priceCents: 79700, name: "Quick Fix" });
     expect(stored.priceSnapshot.find((s) => s.key === "care")).toMatchObject({ priceCents: 12900, kind: "monthly" });
     // Value of the recommended option: what is paid up front plus a year of what recurs.
     const catalog = await listCurrentPackages(env.DB);

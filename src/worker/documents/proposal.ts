@@ -131,8 +131,8 @@ export function buildProposal(i: {
     rows.set(item.key, { snap, row });
   }
 
-  // A package that was switched off after the sale cannot block its own proposal, so the rows are checked as active. The platform, Care and discount rules still apply.
-  const catalog = [...rows.values()].map(({ row }) => ({ ...row, active: true }));
+  // A package that was switched off or taken off public sale after the deal snapshotted it cannot block its own proposal, so the rows are checked as active and public. The platform, Care and discount rules still apply.
+  const catalog = [...rows.values()].map(({ row }) => ({ ...row, active: true, publicOffer: true }));
   const name = option.label.trim() || `Option ${option.id.toUpperCase()}`;
   const problems = validateOptions(deal.options, { platform: i.platform, catalog }).filter((p) => p.startsWith(`${name}:`));
   if (problems.length > 0) throw new ProposalError(problems.join(" "));

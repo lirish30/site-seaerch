@@ -12,11 +12,13 @@ import { setMailDeps } from "../src/worker/mail/deps";
 import { readyToSend, stubPdfRenderer } from "./fixtures/documents";
 import { invoiceEvent } from "./fixtures/stripe";
 import { deliver, signedDeal } from "./fixtures/close";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // The whole close, through the entry points the app really uses, with the world replaced by fakes: Stripe, the mail transport and the PDF browser.
 let mail: Awaited<ReturnType<typeof readyToSend>>;
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   mail = await readyToSend();
   stubPdfRenderer();

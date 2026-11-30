@@ -136,6 +136,12 @@ describe("buildProposal", () => {
     expect(() => buildProposal(input({ packages: off }))).not.toThrow();
   });
 
+  it("a deal snapshotted before its packages were taken off sale still builds its proposal", () => {
+    const hidden = CATALOG.map((p) => ({ ...p, active: false, publicOffer: false }));
+    const c = buildProposal(input({ packages: hidden }));
+    expect(c.packages.map((p) => p.version)).toEqual([1, 1]);
+  });
+
   it("a snapshot entry with no catalog row, or an item with no snapshot entry, is refused", () => {
     refused({ packages: CATALOG.filter((p) => p.key !== "care") }, /care/i);
     refused({ packages: CATALOG.map((p) => (p.key === "care" ? { ...p, version: 2 } : p)) }, /care/i);

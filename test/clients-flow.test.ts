@@ -18,6 +18,7 @@ import { PROPOSAL_OPTIONS, readyToSend, stubPdfRenderer } from "./fixtures/docum
 import { seedBusiness } from "./fixtures/cro";
 import { resetProjectWork } from "./fixtures/projects";
 import { invoiceEvent, stripeApi } from "./fixtures/stripe";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // Clients and sites, end to end, through the entry points the app really uses: the signed Stripe webhook, the owner's routes under /api, the client's public onboarding page, Today, the
 // MCP tool and the daily cron, with the world replaced by fakes (Stripe, the mail transport, the PDF browser) and the clock (a fixed calendar in Los Angeles). One story, told in order.
@@ -45,6 +46,7 @@ const drain = () => { seen.push(...mail.sent); mail.sent.length = 0; };
 let errors: ReturnType<typeof vi.spyOn>;
 let cookie = "";
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });

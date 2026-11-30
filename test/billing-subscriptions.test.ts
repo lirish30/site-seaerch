@@ -11,6 +11,7 @@ import type { Env } from "../src/worker/env";
 import { clearProjectHooksForTests, onProjectDone, runProjectDone } from "../src/worker/projects/hooks";
 import { seedSubscriptionDoc } from "./fixtures/billing";
 import { readyToSend } from "./fixtures/documents";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 const e = env as Env;
 // 10:00 on 2026-12-20 in Los Angeles.
@@ -21,6 +22,7 @@ const HOOK_DAY = "2026-12-01";
 
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   clearProjectHooksForTests();
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await readyToSend();
@@ -46,7 +48,7 @@ describe("planSubscriptions", () => {
     const s = await planned(["website_subscription"]);
     expect(s.subs).toHaveLength(1);
     expect(s.subs[0]).toMatchObject({
-      businessId: s.businessId, documentId: s.documentId, packageKey: "website_subscription", packageVersion: 1, monthlyCents: 29700, startsWhen: "launch",
+      businessId: s.businessId, documentId: s.documentId, packageKey: "website_subscription", packageVersion: 3, monthlyCents: 29700, startsWhen: "launch",
       firstChargeOn: null, termMonths: 24, termEndsOn: null, endAction: "convert_to_care", status: "planned", token: null, stripeSubscriptionId: null, test: false,
     });
   });
