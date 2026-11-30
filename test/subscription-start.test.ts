@@ -206,6 +206,13 @@ describe("renderSubscriptionLink", () => {
     ].join("\n\n"));
   });
 
+  it("a plan whose name already says plan is not called a plan twice; Care still reads as before", () => {
+    const of = (planName: string) => renderSubscriptionLink({ ...sub, termMonths: null }, "https://x/s/T", { clientName: "Ace Plumbing", contactName: "", yourName: "", planName, chargedNow: false }).subject;
+    expect(of("Siteline plan")).toBe("Your monthly Siteline plan for Ace Plumbing");
+    expect(of("Care")).toBe("Your monthly Care plan for Ace Plumbing");
+    expect(of("Care Plus")).toBe("Your monthly Care Plus plan for Ace Plumbing");
+  });
+
   it("leaves out the term of an open-ended plan and the date when there is none", () => {
     const m = renderSubscriptionLink({ ...sub, termMonths: null, firstChargeOn: null }, "https://x/s/T", { clientName: "Ace", contactName: "", yourName: "", planName: "Care", chargedNow: false });
     expect(m.body).toContain("Amount: $297 a month.");
