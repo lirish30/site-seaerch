@@ -9,7 +9,9 @@ import { createDraft, setPaid, signDocument } from "../src/worker/db/documents";
 import { createOnboarding, setOwnerFields } from "../src/worker/db/onboardings";
 import { createProject } from "../src/worker/db/projects";
 import { getSubscription, insertPlanned, markSubscription } from "../src/worker/db/subscriptions";
-import { listTasks } from "../src/worker/db/tasks";
+import { listOpenTasksForLogan, listTasks } from "../src/worker/db/tasks";
+import { ensureSeedSops } from "../src/worker/db/sops";
+import { generateRecurring } from "../src/worker/projects/sweep";
 import { insertMirroredInvoice, markInvoice } from "../src/worker/db/invoices";
 import { setStripeFetchForTests } from "../src/worker/documents/deposit";
 import type { ProposalContent } from "../src/worker/documents/proposal";
@@ -285,6 +287,49 @@ describe("Review Focus 4: one set of tasks and one notice", () => {
     expect(await cancelPlan(E, s.businessId, at("2026-12-20"))).toEqual(c);
     expect(await rows(s.documentId)).toBe(1);
     expect(await notices(s.businessId)).toHaveLength(1);
+  });
+});
+
+describe("recurring work after a cancel", () => {
+  /** The plan client with the weekly Care update (CARE-1) and the monthly roadmap step (PLAN-1) attached to its Care project. */
+  async function withCadences(o: Parameters<typeof planClient>[0]) {
+    await ensureSeedSops(env.DB);
+    await env.DB.prepare(`UPDATE sop_templates SET active = 1 WHERE key IN ('CARE-1', 'PLAN-1')`).run();
+    const s = await planClient(o);
+    for (const key of ["CARE-1", "PLAN-1"]) {
+      await env.DB.prepare(`INSERT INTO project_cadences (id, project_id, template_key, created_at) VALUES (?, ?, ?, ?)`).bind(crypto.randomUUID(), s.project.id, key, PAID_AT).run();
+    }
+    return s;
+  }
+  const recurring = async (projectId: string) => (await listTasks(env.DB, projectId)).filter((t) => t.phaseKey === "recurring").map((t) => `${t.cadenceKey} ${t.periodKey}`);
+
+  it("a client still on the plan gets them (the control)", async () => {
+    const s = await withCadences({ workStartsOn: "2026-12-05" });
+    await generateRecurring(E, at("2026-12-20"));
+    expect((await recurring(s.project.id)).sort()).toEqual(["CARE-1 2026-W51", "PLAN-1 2026-12"]);
+  });
+
+  it("cancelled before work started: none are made, and the refund task stays in the task list", async () => {
+    const s = await withCadences({ workStartsOn: "2027-01-05" });
+    await cancelPlan(E, s.businessId, at("2026-12-20"));
+    await generateRecurring(E, at("2026-12-20"));
+    await generateRecurring(E, at("2027-01-10"));
+    expect(await recurring(s.project.id)).toEqual([]);
+    expect((await listOpenTasksForLogan(env.DB)).filter((t) => t.projectId === s.project.id).map((t) => t.title)).toEqual(["Refund the first month in Stripe"]);
+  });
+
+  it("cancelled after work started: they keep coming through the paid-through day and stop after it; the exit tasks stay in the task list", async () => {
+    const s = await withCadences({ workStartsOn: "2026-12-05" });
+    const c = await cancelPlan(E, s.businessId, at("2026-12-20"));
+    expect(c.paidThroughOn).toBe("2027-01-03");
+    await generateRecurring(E, at("2026-12-20"));
+    await generateRecurring(E, at("2027-01-03")); // the last paid day: a new week and a new month
+    expect((await recurring(s.project.id)).sort()).toEqual(["CARE-1 2026-W51", "CARE-1 2026-W53", "PLAN-1 2026-12", "PLAN-1 2027-01"]);
+    await generateRecurring(E, at("2027-01-04"));
+    await generateRecurring(E, at("2027-02-10"));
+    expect(await recurring(s.project.id)).toHaveLength(4);
+    expect((await listOpenTasksForLogan(env.DB)).filter((t) => t.projectId === s.project.id && t.phaseKey === "plan_exit").map((t) => t.title))
+      .toEqual(["Send the site and database export", "Take the site down"]);
   });
 });
 

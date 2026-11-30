@@ -2,6 +2,7 @@ import { shortId } from "../changeorders/service";
 import { activityStmt } from "../db/activity";
 import { expireDue } from "../db/changeOrders";
 import { isOnHold } from "../db/holds";
+import { getPlanCancellationForDocument, planWorkEnded } from "../db/planCancellations";
 import { nextRoadmapStep } from "../db/roadmap";
 import { getProject, listCadences, projectIsLive } from "../db/projects";
 import { getSettings } from "../db/settings";
@@ -9,6 +10,7 @@ import { getTemplate } from "../db/sops";
 import { insertTasks, listTasks, type NewTask } from "../db/tasks";
 import type { Env } from "../env";
 import { cleanText } from "../onboarding/templates";
+import { calendarDateIn } from "../billing/dates";
 import { dueOnFor, periodKey, periodLabel, zoneOf } from "../sop/cadence";
 import { OWNER_LABEL, type OwnerTag, type SopTemplate } from "../sop/model";
 import { capStaleTimers } from "../time/service";
@@ -40,18 +42,22 @@ function recurringTask(o: { projectId: string; businessId: string; template: Sop
 
 /**
  * For every recurring template attached to a live, real project (active, or a finished Care onboarding; a paused, cancelled or test project, or a finished build, gets nothing), makes the task for the period `now` falls in (a week,
- * month, quarter or year in the booking time zone; a client with a billing hold gets nothing either, which is also what stops a finished Care project, one that cannot be paused) if it is not there yet. A template that is switched off or missing makes nothing. The unique index on (project, cadence, period) is what keeps
+ * month, quarter or year in the booking time zone; a client with a billing hold gets nothing either, which is also what stops a finished Care project, one that cannot be paused) if it is not there yet.
+ * A cancelled Siteline plan's project gets nothing once its work has ended (at once before work started, else after the paid-through day); the project itself stays live, so its exit tasks are seen. A template that is switched off or missing makes nothing. The unique index on (project, cadence, period) is what keeps
  * it to one: a rerun, or a second sweep at the same moment, adds nothing. Each cadence is tried on its own. Returns how many tasks it made.
  */
 export async function generateRecurring(env: Env, now: Date): Promise<number> {
   const db = env.DB;
   const tz = zoneOf(await getSettings(db));
+  const today = calendarDateIn(now, tz);
   const templates = new Map<string, SopTemplate | null>();
   let made = 0;
   for (const c of await listCadences(db, { liveProjectsOnly: true })) {
     try {
       const project = await getProject(db, c.projectId);
       if (!project || !projectIsLive(project) || project.test || (await isOnHold(db, project.businessId))) continue; // a held client gets none, a finished Care project's too
+      const cancelled = project.documentId ? await getPlanCancellationForDocument(db, project.documentId) : null;
+      if (cancelled && planWorkEnded(cancelled, today)) continue; // a client who has left the plan
       if (!templates.has(c.templateKey)) templates.set(c.templateKey, await getTemplate(db, c.templateKey));
       const template = templates.get(c.templateKey);
       if (!template || !template.active || template.kind !== "recurring" || !template.cadence) continue;

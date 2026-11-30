@@ -40,3 +40,7 @@ export async function claimPlanCancellation(db: D1Database, c: Omit<PlanCancella
   ).bind(c.id, c.businessId, c.documentId, c.subscriptionId, c.beforeWorkStart ? 1 : 0, c.paidThroughOn, c.takedownOn, c.createdAt).run();
   return (res.meta.changes ?? 0) === 1;
 }
+
+/** Whether the plan's work has ended by `today` (YYYY-MM-DD, owner's zone): at once when it was cancelled before work started, else after its last paid day. */
+export const planWorkEnded = (c: Pick<PlanCancellation, "beforeWorkStart" | "paidThroughOn">, today: string): boolean =>
+  c.beforeWorkStart || (c.paidThroughOn !== null && today > c.paidThroughOn);
