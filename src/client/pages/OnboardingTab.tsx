@@ -98,6 +98,7 @@ export default function OnboardingTab({ dealId, data, onReload }: { dealId: stri
             <Facts rows={[
               { label: "Questions", value: o.questionnaireSubmittedAt ? `Handed in ${day(o.questionnaireSubmittedAt)}` : o.questionnaireDueAt ? `Due ${day(o.questionnaireDueAt)}` : "Not handed in" },
               { label: "Kickoff", value: o.kickoffAt ? when(o.kickoffAt) : "Not set yet" },
+              ...(data.plan ? [{ label: "Work starts", value: o.workStartsOn ? new Date(`${o.workStartsOn}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "Not set yet" }] : []),
               ...(quiet ? [{ label: "Last heard", value: <span className={silence.late ? "slx-error" : ""}>{silence.text}</span> }] : []),
             ]} />
             <p className="slx-hint">{PLAN_FOR_DELAYS_PLAIN}</p>
@@ -105,7 +106,7 @@ export default function OnboardingTab({ dealId, data, onReload }: { dealId: stri
           <Card icon="mail" title="Welcome">
             <p>{welcome.text}{welcome.kind === "pending" && <> <Link to="/">Open Home to approve it</Link></>}</p>
             {welcome.canRequest && <div className="slx-actions"><button type="button" className="btn sm" disabled={busy} onClick={() => act(() => api.post(`/onboardings/${o.id}/welcome`), "The welcome is waiting for your approval.")}>Ask for the welcome</button></div>}
-            <OwnerFields o={o} act={act} />
+            <OwnerFields o={o} plan={data.plan} act={act} />
           </Card>
           <Card icon="link" title="The client’s link">
             <LinkPanel o={o} link={data.link} act={act} />

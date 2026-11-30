@@ -130,18 +130,22 @@ async function ensure(env: Env, docId: string, deps: { fetch?: Fetch }): Promise
 
   try {
     const h = doc.content.header;
+    // A plan client reads "first month", never "deposit". The kind stays "deposit": it is internal.
+    const plan = !!doc.content.plan;
+    const what = plan ? "first month" : "deposit";
+    const label = plan ? "First month of the Siteline plan" : "Deposit";
     // Only what the signed document froze goes to Stripe, and the keys are fixed per document and business, so a retry after a half-finished attempt
     // (a draft invoice left at Stripe, a customer made but not saved) replays what Stripe already did instead of making a second one.
     const customerId = await ensureStripeCustomer(env, { businessId: doc.businessId, name: h.clientName, email: h.contactEmail }, f);
     const made = await createDepositInvoice(f, key, {
-      customerId, amountCents: doc.content.schedule.depositCents, description: `${h.clientName} — deposit (${h.reference} v${doc.version})`,
+      customerId, amountCents: doc.content.schedule.depositCents, description: `${h.clientName} — ${what} (${h.reference} v${doc.version})`,
       documentId: doc.id, dealId: doc.dealId, businessId: doc.businessId,
     }, `deposit:${doc.id}`);
     try {
       return viewOf(await insertInvoice(env.DB, {
         businessId: doc.businessId, dealId: doc.dealId, documentId: doc.id, kind: "deposit", stripeCustomerId: customerId,
         stripeInvoiceId: made.invoiceId, amountCents: doc.content.schedule.depositCents, hostedUrl: made.hostedUrl,
-        ref: `deposit:${doc.id}`, description: "Deposit", test: doc.test, lines: [{ description: "Deposit", amountCents: doc.content.schedule.depositCents }],
+        ref: `deposit:${doc.id}`, description: label, test: doc.test, lines: [{ description: label, amountCents: doc.content.schedule.depositCents }],
       }));
     } catch (e) {
       // Another request for the same document got there first (the same Stripe invoice, by the idempotency key): its row is the one.

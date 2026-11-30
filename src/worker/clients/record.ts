@@ -1,3 +1,4 @@
+import { PLAN_KEY } from "../plan/terms";
 import { dayKey } from "../booking/slots";
 import { listActivity } from "../db/activity";
 import { getBusiness } from "../db/businesses";
@@ -8,8 +9,10 @@ import { listLadder, type LadderRow } from "../db/ladder";
 import { listInvoices } from "../db/invoices";
 import { listPeople } from "../db/people";
 import { listProjects } from "../db/projects";
+import { listRoadmap, type RoadmapStep } from "../db/roadmap";
+import { getPlanCancellationForDocument, type PlanCancellation } from "../db/planCancellations";
 import { getSettings } from "../db/settings";
-import { listItems, listRealOnboardingsForBusiness } from "../db/onboardings";
+import { listItems, listRealOnboardingsForBusiness, workStartsOnForDocument } from "../db/onboardings";
 import { listAccess, listSites, type AccessItem, type Site } from "../db/sites";
 import { listSubscriptions, type Subscription } from "../db/subscriptions";
 import { zoneOf } from "../sop/cadence";
@@ -24,8 +27,8 @@ import type { Activity, Business, Person } from "../types";
 
 /** A subscription is live (billing, or late on a bill) in these states. */
 export const LIVE = ["active", "past_due"] as const;
-export const CARE_KEYS = ["care", "care_plus", "care_fallback"] as const;
-const CARE_NAMES: Record<(typeof CARE_KEYS)[number], string> = { care: "Care", care_plus: "Care Plus", care_fallback: "Care" };
+export const CARE_KEYS = ["care", "care_plus", "care_fallback", PLAN_KEY] as const;
+const CARE_NAMES: Record<(typeof CARE_KEYS)[number], string> = { care: "Care", care_plus: "Care Plus", care_fallback: "Care", [PLAN_KEY]: "Siteline plan" };
 
 /**
  * A business with no real record of any kind (site, project or subscription) and at least one test one is a rehearsal. Test records never count in the client list, MRR or Today.
@@ -157,7 +160,23 @@ export interface ClientRecord {
   nextRenewalOn: string | null;
   /** The steps owed after a build (review request, testimonial, thank-you, check-in, case study, December letters), soonest due first. */
   ladder: LadderRow[];
+  /** The plan's roadmap: the steps of work in order, seeded from the signed proposal. */
+  roadmap: RoadmapStep[];
+  /** The client's Siteline plan (the newest plan subscription), or null when there is none, or it ended without being cancelled here. `founding` is what the signed proposal froze. */
+  plan: ClientPlan | null;
   activity: Activity[];
+}
+
+export interface ClientPlan { subscriptionId: string; monthlyCents: number; founding: boolean; workStartsOn: string | null; cancellation: PlanCancellation | null }
+
+/** The plan card's facts for the newest plan subscription in `subs` (newest first, as listed), read from its document. */
+async function clientPlan(db: D1Database, subs: Subscription[], documents: Document[]): Promise<ClientPlan | null> {
+  const sub = subs.find((s) => s.packageKey === PLAN_KEY);
+  if (!sub) return null;
+  const [cancellation, workStartsOn] = await Promise.all([getPlanCancellationForDocument(db, sub.documentId), workStartsOnForDocument(db, sub.documentId)]);
+  if (sub.status === "ended" && !cancellation) return null;
+  const doc = documents.find((d) => d.id === sub.documentId);
+  return { subscriptionId: sub.id, monthlyCents: sub.monthlyCents, founding: doc?.content.plan?.founding === true, workStartsOn, cancellation };
 }
 
 const toSubscription = (s: Subscription): ClientSubscription => { const { token: _token, ...rest } = s; return rest; };
@@ -201,11 +220,12 @@ export async function getClientRecord(db: D1Database, businessId: string, now: D
   if (!business || !client) return null;
   const settings = await getSettings(db);
   const today = todayKey(settings, now);
-  const [people, subs, projects, invoices, documents, changeOrders, held, activity, sites, ladder] = await Promise.all([
+  const [people, subs, projects, invoices, documents, changeOrders, held, activity, sites, ladder, roadmap] = await Promise.all([
     listPeople(db, businessId), listSubscriptions(db, { businessId }), listProjects(db, { businessId }), listInvoices(db, { businessId }), listForBusiness(db, businessId),
-    listChangeOrdersForBusiness(db, businessId), isOnHold(db, businessId), listActivity(db, businessId), listSites(db, { businessId }), listLadder(db, businessId),
+    listChangeOrdersForBusiness(db, businessId), isOnHold(db, businessId), listActivity(db, businessId), listSites(db, { businessId }), listLadder(db, businessId), listRoadmap(db, businessId),
   ]);
   const care = careLabel(subs);
+  const plan = await clientPlan(db, subs, documents);
   const answers = sites.length > 0 ? await clientAnswers(db, businessId) : new Map<string, string>();
   // The client's answers are about their website as a whole, so they sit on the primary site only (the oldest live one when there is no primary), never repeated on a second site.
   const answerSiteId = (sites.find((s) => s.seedKey === "primary") ?? sites[0])?.id;
@@ -224,6 +244,6 @@ export async function getClientRecord(db: D1Database, businessId: string, now: D
       overdueCount: owed.filter((i) => isOverdue(i, today)).length,
       paidCents: invoices.filter((i) => !i.test && i.status === "paid").reduce((n, i) => n + i.amountCents, 0),
     },
-    documents: documents.map(toDocument), changeOrders: changeOrders.map(toChangeOrder), held, nextRenewalOn: nextRenewalOn(subs), ladder, activity,
+    documents: documents.map(toDocument), changeOrders: changeOrders.map(toChangeOrder), held, nextRenewalOn: nextRenewalOn(subs), ladder, roadmap, plan, activity,
   };
 }

@@ -4,15 +4,18 @@ import { liveClientCount } from "../capacity/compute";
 import { clientMrrCents, testClientSql } from "../clients/record";
 import { listInvoices } from "../db/invoices";
 import { listProjects } from "../db/projects";
+import { getPackage } from "../db/packages";
 import { getSettings } from "../db/settings";
 import { listSubscriptions, type Subscription } from "../db/subscriptions";
 import { timeTotals } from "../db/time";
+import { foundingSpots } from "../plan/founding";
+import { PLAN_KEY } from "../plan/terms";
 import { zoneOf } from "../sop/cadence";
 import { serviceSpend, spendStatus } from "../spend";
 import { parseWorkConfig } from "../time/config";
 import { projectProfit, type Profit } from "../time/profit";
 import { parseMoneyConfig } from "./config";
-import { arAging, bookedNotBilled, churn, freedomProgress, revenueByMonth } from "./figures";
+import { arAging, bookedNotBilled, churn, clientsNeeded, freedomProgress, revenueByMonth } from "./figures";
 import { soldAndPaid } from "./sold";
 
 export interface MoneyDashboard {
@@ -29,6 +32,8 @@ export interface MoneyDashboard {
   /** The ten clients who have paid the most (cash actually received), with what each bills a month now. No projection. */
   ltv: { businessId: string; name: string; paidCents: number; mrrCents: number }[];
   freedom: ReturnType<typeof freedomProgress>;
+  /** The Siteline plan: its current price, how many more clients at that price close the gap to the goal, and the founding spots still open. */
+  plan: { priceCents: number | null; clientsNeeded: number | null; foundingSpotsLeft: number };
   /** Real live clients (a billing or late subscription, or a live project; never a test client) against the limit set in Settings > Work. */
   clients: { count: number; limit: number };
   costs: { spentUsd: number; limitUsd: number; level: "ok" | "warn" | "capped"; services: { service: string; spentUsd: number; capUsd: number | null; level: string }[] };
@@ -119,6 +124,8 @@ export async function moneyDashboard(env: Env, now: Date): Promise<MoneyDashboar
   const names = await businessNames(db, [...top.map(([id]) => id), ...booked.rows.map((r) => r.businessId), ...ar.oldest.map((o) => o.businessId)]);
   const nameOf = (id: string) => names.get(id) ?? "";
 
+  const freedom = freedomProgress(mrrCents, parseMoneyConfig(settings.money_config).freedomMrrCents);
+  const priceCents = (await getPackage(db, PLAN_KEY))?.priceCents ?? null;
   const status = await spendStatus(db, now);
   return {
     asOf: now.toISOString(), zone,
@@ -129,7 +136,8 @@ export async function moneyDashboard(env: Env, now: Date): Promise<MoneyDashboar
     profit,
     ltv: top.map(([businessId, paidCents]) => ({ businessId, name: nameOf(businessId), paidCents, mrrCents: clientMrrCents(subs.filter((s) => s.businessId === businessId)) })),
     clients: { count: await liveClientCount(db), limit: work.clientLimit },
-    freedom: freedomProgress(mrrCents, parseMoneyConfig(settings.money_config).freedomMrrCents),
+    freedom,
+    plan: { priceCents, clientsNeeded: priceCents === null ? null : clientsNeeded(freedom.gapCents, priceCents), foundingSpotsLeft: (await foundingSpots(db, now)).left },
     costs: { spentUsd: status.spentUsd, limitUsd: status.limitUsd, level: status.level, services: await serviceSpend(db, now) },
   };
 }

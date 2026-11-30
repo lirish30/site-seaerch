@@ -117,6 +117,9 @@ export function bookedNotBilled(o: {
   return { cents: list.reduce((sum, r) => sum + r.cents, 0), rows: list };
 }
 
+/** How many clients at `priceCents` a month close `gapCents`; null when the price is 0 or less. */
+export const clientsNeeded = (gapCents: number, priceCents: number): number | null => (priceCents > 0 ? Math.ceil(gapCents / priceCents) : null);
+
 /** MRR against the freedom number. `pct` is null for a target of 0 (nothing to measure against) and may pass 100; `gapCents` is what is still missing, never negative. */
 export function freedomProgress(mrrCents: number, targetCents: number): { targetCents: number; mrrCents: number; pct: number | null; gapCents: number } {
   return { targetCents, mrrCents, pct: targetCents > 0 ? pct(mrrCents, targetCents) : null, gapCents: Math.max(0, targetCents - mrrCents) };

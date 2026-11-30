@@ -2,9 +2,12 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approve, reject } from "../src/worker/approvals/decide";
 import { renderSubscriptionLink } from "../src/worker/billing/mail";
-import { planSubscriptions, proposeSubscription } from "../src/worker/billing/subscriptions";
+import { startCheckout } from "../src/worker/billing/checkout";
+import { planSubscriptions, proposeSubscription, startDueSubscriptions } from "../src/worker/billing/subscriptions";
 import { listActivity } from "../src/worker/db/activity";
 import { getDocument } from "../src/worker/db/documents";
+import { publishStandardPrice } from "../src/worker/db/packages";
+import { setStripeFetchForTests } from "../src/worker/documents/deposit";
 import { getByApproval } from "../src/worker/db/messages";
 import { getSubscription, insertPlanned, listSubscriptions, markSubscription } from "../src/worker/db/subscriptions";
 import type { Env } from "../src/worker/env";
@@ -12,7 +15,7 @@ import { setMailDeps } from "../src/worker/mail/deps";
 import { isClientToken } from "../src/worker/documents/token";
 import { seedSubscriptionDoc } from "./fixtures/billing";
 import { OWNER_EMAIL, readyToSend } from "./fixtures/documents";
-import { KEY } from "./fixtures/stripe";
+import { KEY, stripeApi } from "./fixtures/stripe";
 
 const withEnv = (over: Partial<Env>) => ({ ...env, ...over }) as Env;
 const E_TEST = withEnv({ STRIPE_SECRET_KEY: KEY });
@@ -20,7 +23,7 @@ const LIVE = "sk_live_LIVEKEYVALUE456";
 let mail: Awaited<ReturnType<typeof readyToSend>>;
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => { errors = vi.spyOn(console, "error").mockImplementation(() => {}); mail = await readyToSend(); });
-afterEach(() => { errors.mockRestore(); setMailDeps(null); });
+afterEach(() => { errors.mockRestore(); setMailDeps(null); setStripeFetchForTests(null); });
 
 const row = (id: string) => env.DB.prepare(`SELECT status, error FROM approvals WHERE id = ?`).bind(id).first<{ status: string; error: string | null }>();
 
@@ -203,6 +206,13 @@ describe("renderSubscriptionLink", () => {
     ].join("\n\n"));
   });
 
+  it("a plan whose name already says plan is not called a plan twice; Care still reads as before", () => {
+    const of = (planName: string) => renderSubscriptionLink({ ...sub, termMonths: null }, "https://x/s/T", { clientName: "Ace Plumbing", contactName: "", yourName: "", planName, chargedNow: false }).subject;
+    expect(of("Siteline plan")).toBe("Your monthly Siteline plan for Ace Plumbing");
+    expect(of("Care")).toBe("Your monthly Care plan for Ace Plumbing");
+    expect(of("Care Plus")).toBe("Your monthly Care Plus plan for Ace Plumbing");
+  });
+
   it("leaves out the term of an open-ended plan and the date when there is none", () => {
     const m = renderSubscriptionLink({ ...sub, termMonths: null, firstChargeOn: null }, "https://x/s/T", { clientName: "Ace", contactName: "", yourName: "", planName: "Care", chargedNow: false });
     expect(m.body).toContain("Amount: $297 a month.");
@@ -230,5 +240,38 @@ describe("renderSubscriptionLink", () => {
     expect(m.body).not.toContain("\r");
     // No line of the mail begins with a header-looking name the typed text could have started.
     expect(m.body.split("\n").some((l) => l.startsWith("Bcc:"))).toBe(false);
+  });
+});
+
+describe("the Siteline plan subscription", () => {
+  /** A signed plan document whose first month was paid on 3 December 2026 (noon in Los Angeles), with its subscription planned. */
+  async function planPaid() {
+    await env.DB.prepare(`UPDATE subscriptions SET status = 'cancelled' WHERE status IN ('planned', 'proposed')`).run();
+    const s = await seedSubscriptionDoc({ keys: ["siteline_plan"], paidAt: "2026-12-03T20:00:00.000Z" });
+    await planSubscriptions(E_TEST, (await getDocument(env.DB, s.documentId))!);
+    return { ...s, sub: (await listSubscriptions(env.DB, { businessId: s.businessId }))[0] };
+  }
+  const NOW = new Date("2026-12-04T18:00:00.000Z");
+
+  it("is proposed once, a month after the first payment, so month 2 is not billed twice", async () => {
+    const { sub } = await planPaid();
+    expect(sub).toMatchObject({ packageKey: "siteline_plan", monthlyCents: 12900, startsWhen: "signing", status: "planned" });
+    expect(await startDueSubscriptions(E_TEST, NOW)).toBe(1);
+    expect((await getSubscription(env.DB, sub.id))!).toMatchObject({ status: "proposed", firstChargeOn: "2027-01-03" });
+    expect(await startDueSubscriptions(E_TEST, NOW)).toBe(0);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM approvals WHERE kind = 'subscription.start' AND status = 'pending' AND record_id = ?`).bind(sub.businessId).first()).toMatchObject({ n: 1 });
+  });
+
+  it("Checkout is priced at 12900, and still is after the standard price is published", async () => {
+    const { sub } = await planPaid();
+    await startDueSubscriptions(E_TEST, NOW);
+    const a = (await env.DB.prepare(`SELECT id FROM approvals WHERE kind = 'subscription.start' AND status = 'pending' ORDER BY created_at DESC LIMIT 1`).first<{ id: string }>())!;
+    expect(await approve(E_TEST, a.id)).toEqual({ ok: true });
+    await publishStandardPrice(env.DB);
+    const api = stripeApi(); setStripeFetchForTests(api.f);
+    const linked = (await getSubscription(env.DB, sub.id))!;
+    await startCheckout(E_TEST, linked.token!, { now: NOW });
+    const session = api.creates().find((c) => new URL(c.url).pathname === "/v1/checkout/sessions")!;
+    expect(session.form.get("line_items[0][price_data][unit_amount]")).toBe("12900");
   });
 });

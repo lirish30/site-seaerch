@@ -88,3 +88,10 @@ export function capShare(spentUsd: number, limitUsd: number | null): string {
   const pct = Math.round((spentUsd / limitUsd) * 100);
   return spentUsd > 0 && pct < 1 ? "Under 1% of the cap" : `${pct}% of the cap`;
 }
+
+/** The plan line under the goal: "39 more clients at $129 a month · 10 founding spots left". Empty without a price; the spots are left out when none are open. */
+export function planLine(p: MoneyDashboard["plan"]): string {
+  if (p.priceCents === null || p.clientsNeeded === null) return "";
+  const need = p.clientsNeeded === 0 ? "Goal reached" : `${p.clientsNeeded} more ${p.clientsNeeded === 1 ? "client" : "clients"} at ${fmtUsd(p.priceCents)} a month`;
+  return p.foundingSpotsLeft > 0 ? `${need} · ${p.foundingSpotsLeft} founding ${p.foundingSpotsLeft === 1 ? "spot" : "spots"} left` : need;
+}

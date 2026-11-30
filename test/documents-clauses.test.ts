@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CLAUSE_LIBRARY_VERSION, TERMS, clausesFor, type ClauseCtx, type ClauseId } from "../src/worker/documents/clauses";
+import { CLAUSE_LIBRARY_VERSION, PLAN_CLAUSE_ORDER, TERMS, clausesFor, type ClauseCtx, type ClauseId } from "../src/worker/documents/clauses";
 import { DEFAULT_DOCUMENTS_CONFIG } from "../src/worker/documents/config";
+import { dollars } from "../src/client/packagesView";
+import { FOUNDING_SPOTS, STANDARD_PRICE_CENTS } from "../src/worker/plan/terms";
 
 const ctx = (o: Partial<ClauseCtx> = {}): ClauseCtx => ({
-  providerName: "Irish Web", clientName: "Ace Plumbing", keys: ["starter_site", "care"], careDeclined: false,
+  providerName: "Irish Web", clientName: "Ace Plumbing", keys: ["starter_site", "care"], careDeclined: false, founding: false,
   hourlyCents: 12500, hourlyCareCents: 9500, config: DEFAULT_DOCUMENTS_CONFIG, ...o,
 });
 const ids = (c: ClauseCtx) => clausesFor(c).map((x) => x.id);
@@ -11,7 +13,7 @@ const text = (c: ClauseCtx, id: ClauseId) => clausesFor(c).find((x) => x.id === 
 
 describe("clause library", () => {
   it("every clause named in spec 11 is present for a build option", () => {
-    expect(CLAUSE_LIBRARY_VERSION).toBe(2);
+    expect(CLAUSE_LIBRARY_VERSION).toBe(3);
     expect(ids(ctx({ keys: ["starter_site"] }))).toEqual([
       "scope_exclusions", "change_orders", "revisions", "content_delays", "payment_terms", "late_fee", "work_pause", "kill_fee",
       "ownership", "warranty", "termination", "client_content", "ai_content", "accessibility", "site_credit", "no_ranking",
@@ -57,7 +59,7 @@ describe("clause library", () => {
   });
 
   it("numbers come from TERMS", () => {
-    expect(TERMS).toEqual({ revisionRounds: 2, silenceDays: 14, requoteMonths: 6, pauseDays: 14, killFeePercent: 25, warrantyDays: 30, terminationDays: 30, subscriptionMonths: 24, seoFirstTermMonths: 6 });
+    expect(TERMS).toEqual({ revisionRounds: 2, silenceDays: 14, requoteMonths: 6, pauseDays: 14, killFeePercent: 25, warrantyDays: 30, terminationDays: 30, subscriptionMonths: 24, seoFirstTermMonths: 6, planOffboardingDays: 30, planEditMinutes: 60, planReviewTexts: 50, planProfilePosts: 4, planArticles: 1 });
     const c = ctx();
     expect(text(c, "revisions")).toContain("2 revision rounds");
     expect(text(c, "content_delays")).toContain("14 days");
@@ -114,5 +116,57 @@ describe("clause library", () => {
 
   it("carries no Webfor wording", () => {
     for (const c of clausesFor(ctx({ keys: ["website_subscription", "care", "local_seo", "client_hosted_surcharge"], careDeclined: true }))) expect(c.text + c.title).not.toMatch(/webfor/i);
+  });
+
+  describe("Siteline plan clauses", () => {
+    const plan = (founding: boolean) => ctx({ keys: ["siteline_plan"], founding });
+    const COMMON = ["late_fee", "work_pause", "client_content", "ai_content", "accessibility", "site_credit", "no_ranking"];
+    const PLAN = ["plan_terms", "plan_refund", "plan_roadmap", "plan_included", "plan_costs", "plan_leaving", "plan_ownership"];
+
+    it("a founding plan renders the plan clauses, founding price, then the common ones, in order", () => {
+      expect(ids(plan(true))).toEqual([...PLAN, "plan_founding", ...COMMON]);
+      expect(PLAN_CLAUSE_ORDER).toEqual([...PLAN, "plan_founding", ...COMMON]);
+    });
+
+    it("a standard-price plan drops plan_founding", () => {
+      expect(ids(plan(false))).toEqual([...PLAN, ...COMMON]);
+    });
+
+    it("no plan clause talks about deposits, kill fees, change orders, revision rounds or 24 months", () => {
+      for (const c of clausesFor(plan(true))) expect(c.text + c.title, c.id).not.toMatch(/deposit|kill fee|change order|revision round|24 months/i);
+    });
+
+    it("plan_included states the monthly allowances from TERMS", () => {
+      const t = text(plan(true), "plan_included");
+      expect(t).toContain("50"); expect(t).toContain("4"); expect(t).toContain("1 article or page"); expect(t).toContain("1 hour");
+    });
+
+    it("plan_leaving gives the offboarding window from TERMS", () => {
+      expect(text(plan(true), "plan_leaving")).toContain("30 days");
+    });
+
+    it("plan_terms is month to month with no minimum term", () => {
+      const t = text(plan(true), "plan_terms");
+      expect(t).toMatch(/month to month/i); expect(t).toMatch(/no minimum term/i);
+    });
+
+    it("plan clauses name the parties and carry no dollar figure (but the founding clause's standard price)", () => {
+      expect(text(plan(true), "plan_refund")).toContain("Irish Web");
+      expect(text(plan(true), "plan_roadmap")).toContain("Ace Plumbing");
+      for (const c of clausesFor(plan(true)).filter((x) => x.id !== "plan_founding")) expect(c.text, c.id).not.toMatch(/\$\d/);
+    });
+
+    it("plan_founding says founding with the first 10 clients and the $199 price, from the plan's terms", () => {
+      const t = text(plan(true), "plan_founding");
+      expect(t).toContain(`first ${FOUNDING_SPOTS} clients`);
+      expect(t).toContain(`${dollars(STANDARD_PRICE_CENTS)} a month`);
+      expect(t).toBe("Ace Plumbing is one of Irish Web's first 10 clients, so it pays the founding price shown in the schedule, not the standard $199 a month. That price holds for as long as the plan stays active without a break. If Ace Plumbing cancels and later comes back, the price at that time applies.");
+    });
+
+    it("plan clauses never apply to a legacy option, even with founding set", () => {
+      const legacy = ids(ctx({ keys: ["starter_site", "care"], founding: true }));
+      expect(legacy.some((id) => id.startsWith("plan_"))).toBe(false);
+      expect(ids(ctx({ keys: ["siteline_plan", "care"], founding: true })).some((id) => id.startsWith("plan_"))).toBe(false);
+    });
   });
 });

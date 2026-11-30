@@ -485,3 +485,5 @@ fieldset.slx-field input + input { margin-top:0; }
   .slx-camp-table tr.open > td { background:transparent; }
 }
 .ds-page[class*="slx"] .ds-form-actions { flex-wrap:wrap; }
+.slx-roadmap li input { flex:1; min-width:0; height:32px; padding:0 10px; font:400 13px/19px var(--font); }
+.slx-roadmap .slx-step-mark { width:22px; height:22px; font:500 12px/16px var(--font-mono); color:var(--text-2); }

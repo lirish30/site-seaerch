@@ -165,7 +165,9 @@ export function renderSubscriptionLink(
     "Reply to this email if you have a question.",
     ["Thanks,", oneLine(c.yourName)].filter(Boolean).join("\n"),
   ].join("\n\n");
-  return { subject: `Your monthly ${plan} plan for ${client}`.slice(0, 200), body };
+  // "Care" reads as "your monthly Care plan"; a name that already ends in "plan" (the Siteline plan) is not called a plan twice.
+  const named = /\bplan$/i.test(plan) ? plan : `${plan} plan`;
+  return { subject: `Your monthly ${named} for ${client}`.slice(0, 200), body };
 }
 
 export interface TermNoticeMail { subject: string; body: string }

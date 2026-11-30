@@ -12,7 +12,7 @@ import { clientBase } from "../documents/mail";
 import { safeFileName } from "../onboarding/files";
 import { onboardingLink } from "../onboarding/link";
 import { onboardingState, ownerFile, ownerOnboarding, realStartProblem, testStartProblem, welcomeApprovalFor, type OwnerItem } from "../onboarding/owner";
-import { checkKickoff, checkVideoUrl, type Checked } from "../onboarding/ownerChecks";
+import { checkKickoff, checkVideoUrl, checkWorkStart, type Checked } from "../onboarding/ownerChecks";
 import { startOnboarding } from "../onboarding/start";
 import { cleanText } from "../onboarding/templates";
 
@@ -32,7 +32,8 @@ const oneLine = (s: string) => cleanText(s, 2000).replace(/\s+/g, " ").trim();
 const PatchBody = z.object({
   welcomeVideoUrl: z.string().nullable().transform(nullable(checkVideoUrl)).optional(),
   kickoffAt: z.string().nullable().transform(nullable(checkKickoff)).optional(),
-}).strict().refine((b) => b.welcomeVideoUrl !== undefined || b.kickoffAt !== undefined, { message: "nothing to change" });
+  workStartsOn: z.string().nullable().transform(nullable(checkWorkStart)).optional(),
+}).strict().refine((b) => b.welcomeVideoUrl !== undefined || b.kickoffAt !== undefined || b.workStartsOn !== undefined, { message: "nothing to change" });
 const ItemBody = z.object({
   label: z.string().transform(oneLine).pipe(z.string().min(1).max(120)),
   instructions: z.string().optional().transform((s) => cleanText(s ?? "", 5000)).pipe(z.string().max(600)),
@@ -98,8 +99,8 @@ onboardingRoutes.patch("/onboardings/:id", async (c) => {
   if (!o) return c.json(NOT_FOUND, 404);
   if (o.closedAt) return c.json(CLOSED, 409);
   const saved = await setOwnerFields(c.env.DB, o.id, parsed.data);
-  // A welcome still waiting for approval shows the new video link.
-  if (parsed.data.welcomeVideoUrl !== undefined) await refreshWelcomePreview(c.env, saved);
+  // A welcome still waiting for approval shows the new video link and the work-start day.
+  if (parsed.data.welcomeVideoUrl !== undefined || parsed.data.workStartsOn !== undefined) await refreshWelcomePreview(c.env, saved);
   return c.json({ onboarding: ownerOnboarding(saved) });
 });
 

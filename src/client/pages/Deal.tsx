@@ -462,13 +462,13 @@ function RecapTab({ deal, hasRecording, catalog, onChange, onProposal }: { deal:
               </div>
             ) : (
               <Empty icon="file-text" title="No recap yet" action={draftBtn}>
-                {canDraft ? "“Draft recap” asks Claude to write it from the notes and the call recording, with three options to offer."
+                {canDraft ? "“Draft recap” asks Claude to write it from the notes and the call recording, with the plan and a first roadmap (or three options) to offer."
                   : "Write the call notes first, or record the call: the recap is built from the owner’s own words."}
               </Empty>
             )}
           </Card>
           {options && (
-            <Card icon="grid" title="The three options" note={deal.valueCents !== null ? `Recommended: ${dollars(deal.valueCents)} first year` : undefined}
+            <Card icon="grid" title={options.length === 1 ? "The plan" : "The three options"} note={deal.valueCents !== null ? `Recommended: ${dollars(deal.valueCents)} first year` : undefined}
               action={!closed ? <button type="button" className="btn sm" onClick={() => setEditing(!editing)}><Icon name="pen" size={14} />{editing ? "Close editor" : "Edit options"}</button> : undefined}>
               {!editing ? (
                 <>
@@ -490,6 +490,7 @@ function RecapTab({ deal, hasRecording, catalog, onChange, onProposal }: { deal:
               ) : <OptionsEditor deal={deal} options={options} catalog={catalog} onSaved={(d) => { onChange(d); setEditing(false); }} />}
             </Card>
           )}
+          {options && options.length === 1 && <RoadmapCard deal={deal} closed={closed} onSaved={onChange} />}
         </div>
         <div className="ds-col">
           <Card icon="calendar" title="Recommendation meeting">
@@ -516,6 +517,54 @@ function RecapTab({ deal, hasRecording, catalog, onChange, onProposal }: { deal:
         </div>
       </div>
     </>
+  );
+}
+
+/** The plan's first roadmap: one step a month, in the order Logan would do them. Add, edit, remove and move steps, then save; the deck and the proposal show this list. */
+function RoadmapCard({ deal, closed, onSaved }: { deal: Deal; closed: boolean; onSaved: (d: Deal) => void }) {
+  const saved = deal.roadmap ?? [];
+  const [steps, setSteps] = useState<string[]>(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState(false);
+  // A new draft from Claude (or a save elsewhere) replaces the list when it is not being edited.
+  const key = JSON.stringify(saved);
+  const dirty = JSON.stringify(steps.map((x) => x.trim())) !== key;
+  useEffect(() => { setSteps(saved); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = (i: number, by: -1 | 1) => setSteps((a) => { const b = [...a]; [b[i], b[i + by]] = [b[i + by], b[i]]; return b; });
+  async function save() {
+    const out = steps.map((x) => x.trim()).filter(Boolean);
+    if (out.length < 1 || out.length > 6) { setError("A roadmap has one to six steps."); return; }
+    setBusy(true); setError(""); setOk(false);
+    try { onSaved(await api.put<Deal>(`/deals/${deal.id}/roadmap`, { steps: out })); setOk(true); }
+    catch (e) { setError(errorText(e, "Could not save the roadmap")); } finally { setBusy(false); }
+  }
+  return (
+    <Card icon="list" title="First roadmap" note={`${saved.length} step${saved.length === 1 ? "" : "s"}`}>
+      <p className="slx-hint">Steps go in the order you’d do them, one a month. The deck and the proposal show this list.</p>
+      <ol className="slx-steps slx-roadmap">
+        {steps.map((x, i) => (
+          <li key={i}>
+            <span className="slx-step-mark">{i + 1}</span>
+            <input aria-label={`Step ${i + 1}`} maxLength={200} value={x} disabled={closed} onChange={(e) => { setOk(false); setSteps(steps.map((y, j) => (j === i ? e.target.value : y))); }} />
+            {!closed && <>
+              <button type="button" className="ds-icon-btn" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="chevron-up" size={14} /></button>
+              <button type="button" className="ds-icon-btn" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Icon name="chevron-down" size={14} /></button>
+              <button type="button" className="ds-icon-btn" aria-label={`Remove step ${i + 1}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+            </>}
+          </li>
+        ))}
+      </ol>
+      {steps.length === 0 && <p className="slx-hint">No roadmap yet. “Draft recap” writes a first one, or add the steps here.</p>}
+      {error && <p className="slx-error" role="alert">{error}</p>}
+      {ok && !dirty && <p className="slx-ok">Roadmap saved.</p>}
+      {!closed && (
+        <div className="slx-actions">
+          <button type="button" className="btn sm" disabled={steps.length >= 6} onClick={() => setSteps([...steps, ""])}><Icon name="plus" size={14} />Add a step</button>
+          <button type="button" className="btn primary sm" disabled={busy || !dirty} onClick={save}>Save roadmap</button>
+        </div>
+      )}
+    </Card>
   );
 }
 

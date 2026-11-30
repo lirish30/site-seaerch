@@ -15,6 +15,7 @@ import { setMailDeps } from "../src/worker/mail/deps";
 import { retrieveInvoice } from "../src/worker/stripe/client";
 import { OWNER_EMAIL, clientSig, proposal, readyToSend, seedDeal, seedProposalDeal, sendDraft, stubPdfRenderer } from "./fixtures/documents";
 import { KEY } from "./fixtures/stripe";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // The fixes from the whole-branch review of Plan 5: each test names the finding it covers.
 const NOW = new Date("2026-12-01T17:00:00.000Z");
@@ -24,7 +25,7 @@ const E = env as Env;
 
 let mail: Awaited<ReturnType<typeof readyToSend>>;
 let errors: ReturnType<typeof vi.spyOn>;
-beforeEach(async () => { errors = vi.spyOn(console, "error").mockImplementation(() => {}); mail = await readyToSend(); stubPdfRenderer(); });
+beforeEach(async () => { await putLegacyCatalogOnSale(env.DB); errors = vi.spyOn(console, "error").mockImplementation(() => {}); mail = await readyToSend(); stubPdfRenderer(); });
 afterEach(() => { errors.mockRestore(); setMailDeps(null); setPdfRendererForTests(null); });
 
 let cookie = "";

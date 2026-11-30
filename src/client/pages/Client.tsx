@@ -15,6 +15,8 @@ import { healthLines, healthTone, healthWord, recordBanner, timelineGroups, TIME
 import GradePanel, { GradeChip } from "../components/client/GradePanel";
 import ClientSeoPanel from "../components/client/ClientSeoPanel";
 import LadderPanel from "../components/client/LadderPanel";
+import RoadmapCard from "../components/client/RoadmapCard";
+import PlanCard from "../components/client/PlanCard";
 import LinkedPanel from "../components/client/LinkedPanel";
 import SitePanel, { cmsLabel, tierLabel } from "../components/client/SitePanel";
 import StrategyMemoSection from "../components/client/StrategyMemoSection";
@@ -301,12 +303,16 @@ export default function ClientPage() {
             </div>
 
             <div className="ds-col">
+              {client.plan && <PlanCard businessId={b.id} plan={client.plan} today={today} onChanged={refresh} />}
+
               <Card icon="gauge" title="Health" note={scored && !H.hasData ? "No checks yet" : undefined}>
                 {!scored && <p>No score yet. A health score shows once this client has a Care plan or a site you watch. It starts at 100 and drops for downtime, late payment and missing access.</p>}
                 {scored && <Score value={H.score} unit={`of 100 · ${healthWord(H.score)}`} meter={{ value: H.score, max: 100, tone: healthTone(H.score) }}
                   reasons={healthLines(client).map((l) => ({ ok: l.ok, text: l.text }))} />}
                 <button type="button" className="btn-plain clx-more" onClick={() => setTab("care")}>See sites, uptime and incidents</button>
               </Card>
+
+              <RoadmapCard businessId={b.id} steps={client.roadmap} onChanged={refresh} />
 
               {ledger && bar && (
                 <Card icon="clock" title="Edit time this month" note={`Resets ${resetsOn(ledger.month)}`}>

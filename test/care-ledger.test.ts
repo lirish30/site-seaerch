@@ -50,7 +50,7 @@ async function clientWith(minutes: number, subs: SubSpec[] = CARE) {
 
 describe("the allowance", () => {
   it("is one hour on Care and Care fallback and three on Care Plus, warning at 80%", () => {
-    expect(EDIT_ALLOWANCE_MINUTES).toEqual({ care: 60, care_plus: 180, care_fallback: 60 });
+    expect(EDIT_ALLOWANCE_MINUTES).toEqual({ care: 60, care_plus: 180, care_fallback: 60, siteline_plan: 60 });
     expect(WARN_AT).toBe(0.8);
   });
 });

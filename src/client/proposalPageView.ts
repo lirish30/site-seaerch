@@ -80,6 +80,8 @@ export interface ProposalSummary {
   payments: { label: string; due: string; amount: string }[];
   recurring: { name: string; line: string }[];
   deposit: string | null;
+  /** True for a Siteline plan proposal, whose first payment is the first month (the page then never says deposit). */
+  plan: boolean;
 }
 
 const text = (n: Element | null | undefined): string => (n?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -108,5 +110,6 @@ export function summaryOf(root: ParentNode): ProposalSummary {
   return {
     reference: text(kv("Reference")) || null, provider: by[1] || by[0] || null, contactName: cellLines(kv("Prepared for"))[0] ?? null,
     packages, payments, recurring, deposit: text(root.querySelector(".grid tfoot td.num")) || null,
+    plan: /^first month/i.test(text(root.querySelector(".grid tfoot th"))),
   };
 }

@@ -44,7 +44,9 @@ export function renderProposalMail(c: ProposalContent, link: string, s: Settings
     `Here is the proposal for ${oneLine(h.clientName).slice(0, BUSINESS_MAX)}, ready for you to read and sign:`,
     link,
     `${h.expiresOn ? `It stays open until ${longDay(h.expiresOn)}. ` : ""}To accept it, open it, read it, type your name to sign.`,
-    `The deposit is ${dollars(c.schedule.depositCents)}. The payment step follows signing, so there is nothing to pay today.`,
+    c.plan
+      ? `Your first month is ${dollars(c.schedule.depositCents)}. You pay it after you sign, and it starts the work.`
+      : `The deposit is ${dollars(c.schedule.depositCents)}. The payment step follows signing, so there is nothing to pay today.`,
     "Reply to this email if you have a question.",
     ["Thanks,", sender].filter(Boolean).join("\n"),
   ].join("\n\n");

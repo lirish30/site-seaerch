@@ -9,13 +9,14 @@ import { GradeChip } from "../components/client/GradePanel";
 import { Avatar, Card, Chip, Empty, Meter, Note, PageHeader, Seg, Stat, Stats } from "../components/ds";
 import Icon from "../components/Icon";
 import type { ClientRow } from "../../worker/clients/record";
+import { planLine } from "../moneyView";
 import type { MoneyDashboard } from "../../worker/money/dashboard";
 
 const SORTS: [ClientSort, string][] = [["name", "Name"], ["mrr", "MRR"], ["access", "Access missing"]];
 const isSort = (s: string | null): s is ClientSort => SORTS.some(([k]) => k === s);
 
 /** The goal and room lines on the stat cards come from the Money page's figures; that read is optional and the list never waits for it. */
-type Extras = Pick<MoneyDashboard, "freedom" | "clients">;
+type Extras = Pick<MoneyDashboard, "freedom" | "clients" | "plan">;
 
 /** Every client in one table (Figma 63:4704): plan, what they pay, health, grade and the one next thing. Filter by plan, grade or the sidebar's views; sort by name, MRR or access missing; rehearsal clients stay out unless you ask. */
 export default function Clients() {
@@ -45,7 +46,7 @@ export default function Clients() {
     } catch { if (guard.isLatest(ticket)) setFailed(true); }
   }, [showTest, guard]);
   useEffect(() => { void load(); return () => guard.cancel(); }, [load, guard]);
-  useEffect(() => { api.get<MoneyDashboard>("/money").then((d) => { if (d?.freedom && d?.clients) setExtras({ freedom: d.freedom, clients: d.clients }); }).catch(() => {}); }, []);
+  useEffect(() => { api.get<MoneyDashboard>("/money").then((d) => { if (d?.freedom && d?.clients) setExtras({ freedom: d.freedom, clients: d.clients, plan: d.plan }); }).catch(() => {}); }, []);
 
   const setParam = (key: string, value: string | null) => setParams((p) => { const n = new URLSearchParams(p); if (value === null) n.delete(key); else n.set(key, value); return n; }, { replace: true });
   const all = rows ?? [];
@@ -55,6 +56,7 @@ export default function Clients() {
   const owing = all.filter((r) => r.openInvoiceCents > 0 || r.held).length;
   const access = all.filter((r) => r.accessMissing > 0 && !(r.openInvoiceCents > 0 || r.held)).length;
   const attention = owing + access;
+  const planText = extras?.plan ? planLine(extras.plan) : "";
   const gap = extras && extras.freedom.targetCents > 0 ? extras.freedom.targetCents - sum.mrrCents : null;
   // With only a few clients the filters have nothing to sort through, so they step aside and the space below the table shows what is next and the room to grow.
   const few = all.length > 0 && all.length <= 4 && !view;
@@ -188,6 +190,7 @@ export default function Clients() {
                   <div className="clx-grow-row">
                     <span className="clx-grow-label"><b>Monthly income</b><small>{moneyLabel(sum.mrrCents)} of the {moneyLabel(extras.freedom.targetCents)} goal</small></span>
                     <Meter value={sum.mrrCents} max={extras.freedom.targetCents} tone="signal" label={`Monthly income: ${moneyLabel(sum.mrrCents)} of ${moneyLabel(extras.freedom.targetCents)}`} />
+                    {planText && <p className="clx-muted">{planText}</p>}
                   </div>
                 )}
                 {extras && extras.clients.limit > 0 && (

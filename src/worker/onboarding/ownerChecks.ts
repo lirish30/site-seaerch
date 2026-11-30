@@ -28,6 +28,15 @@ export function checkVideoUrl(raw: string): Checked<string | null> {
   return { ok: true, value: u.href };
 }
 
+/** A real calendar day as "YYYY-MM-DD" (a day that does not exist, such as 2026-02-31, is refused). Blank is not a day: clear it with null. */
+export function checkWorkStart(raw: string): Checked<string> {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  const [y, mo, d] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  if (!m || y < 2000 || y > 2100 || day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return { ok: false, error: "That is not a real day. Give it as YYYY-MM-DD." };
+  return { ok: true, value: raw };
+}
+
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** A real ISO time with a zone ("2026-12-10T10:30:00-08:00", "...Z"), as the UTC instant: a day that does not exist or an hour past 23 is refused. */

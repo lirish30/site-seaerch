@@ -74,10 +74,10 @@ export const deckContentDisposition = (name: string, now: Date): string => attac
  * deck); a snapshot entry whose version row is missing is kept without inclusions (never an error). A deal with no snapshot gets the current catalog.
  */
 async function catalogFor(db: D1Database, deal: Deal): Promise<DeckPackage[]> {
-  if (deal.priceSnapshot.length === 0) return (await listCurrentPackages(db)).map((p) => ({ ...snapshotOf(p), includes: p.includes, summary: p.summary }));
+  if (deal.priceSnapshot.length === 0) return (await listCurrentPackages(db)).map((p) => ({ ...snapshotOf(p), includes: p.includes, summary: p.summary, founding: p.founding }));
   return Promise.all(deal.priceSnapshot.map(async (s): Promise<DeckPackage> => {
     const p = await getPackage(db, s.key, s.version).catch(() => null);
-    return p ? { ...s, includes: p.includes, summary: p.summary } : { ...s };
+    return p ? { ...s, includes: p.includes, summary: p.summary, founding: p.founding } : { ...s };
   }));
 }
 

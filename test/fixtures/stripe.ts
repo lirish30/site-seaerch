@@ -55,7 +55,7 @@ export const stripeError = (message: string, status = 400) => stripeJson({ error
 /**
  * A stand-in for the part of Stripe billing uses. It makes customers, invoices, items, products and Checkout sessions as asked, answers a repeated
  * Idempotency-Key with the first answer (as Stripe does), and counts what it really made (`made` for the deposit's objects, `more` for products and Checkout sessions). `fail` answers a call instead of the default; `invoice`,
- * `session` and `subscription` answer a GET of that object (the subscription's own POST merges into it, so a later GET shows the change).
+ * `session` and `subscription` answer a GET of that object (the subscription's own POST merges into it, and a DELETE marks it canceled, so a later GET shows the change).
  */
 export function stripeApi(o: {
   fail?: (c: Call) => Response | null | undefined; invoice?: (id: string) => Record<string, unknown>;
@@ -92,6 +92,10 @@ export function stripeApi(o: {
       body = { id: iid, status: "open", hosted_invoice_url: `https://invoice.stripe.com/i/${iid}`, due_date: Math.floor(Date.now() / 1000) + (dueDays.get(iid) ?? 0) * 86400 };
     }
     else if (/^\/v1\/invoices\/[^/]+\/void$/.test(path)) body = { id: path.split("/")[3], status: "void" };
+    else if (c.method === "DELETE" && /^\/v1\/subscriptions\/[^/]+$/.test(path)) {
+      body = { ...subscriptionOf(id), status: "canceled" }; // Stripe ends it now
+      subscriptions.set(id, body);
+    }
     else if (/^\/v1\/subscriptions\/[^/]+$/.test(path)) {
       body = { ...subscriptionOf(id), ...(c.form.get("cancel_at_period_end") === "true" ? { cancel_at_period_end: true } : {}) };
       subscriptions.set(id, body);

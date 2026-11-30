@@ -9,7 +9,7 @@ const ago = (now: Date, ms: number) => iso(new Date(now.getTime() - ms));
 
 const onb = (over: Partial<Onboarding> = {}): Onboarding => ({
   id: "o1", businessId: "b", dealId: "d", documentId: "doc", kind: "build", test: false, token: "t", revokedAt: null, welcomeVideoUrl: null,
-  welcomeSentAt: iso(T0), questionnaireDueAt: null, questionnaireSubmittedAt: null, kickoffAt: null, lastClientActivityAt: iso(T0), closedAt: null,
+  welcomeSentAt: iso(T0), questionnaireDueAt: null, questionnaireSubmittedAt: null, kickoffAt: null, workStartsOn: null, lastClientActivityAt: iso(T0), closedAt: null,
   createdAt: iso(T0), updatedAt: iso(T0), ...over,
 });
 const item = (over: Partial<OnboardingItem> = {}): OnboardingItem => ({

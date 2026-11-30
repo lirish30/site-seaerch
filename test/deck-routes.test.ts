@@ -1,5 +1,5 @@
 import { env, SELF } from "cloudflare:test";
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { latestAudit } from "../src/worker/db/audits";
 import { listActivity } from "../src/worker/db/activity";
 import { getDeal, saveRecapStmt, stampDeckFrozen } from "../src/worker/db/deals";
@@ -10,6 +10,7 @@ import { MAX_DECK_IMAGE_BYTES, deckContentDisposition, deckFileName, deckRoutes,
 import type { Option } from "../src/worker/sales/options";
 import type { VideoPlan } from "../src/worker/video/plan";
 import { seedRecapDeal } from "./fixtures/deal";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 let cookie = "";
 beforeAll(async () => {
@@ -29,7 +30,7 @@ const RECAP: CallRecap = {
 /** A deal with the recap and options stored the way the queue's apply stores them. */
 async function seedDeck(o: { name?: string; booking?: boolean } = {}) {
   const s = await seedRecapDeal({ name: o.name, booking: o.booking });
-  await env.DB.batch([saveRecapStmt(env.DB, s.deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)))]);
+  await env.DB.batch([saveRecapStmt(env.DB, s.deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)), null)]);
   return s;
 }
 const fakePdf = () => {
@@ -39,6 +40,8 @@ const fakePdf = () => {
 };
 const BROWSER = { marker: "browser" } as unknown as Fetcher;
 const get = (app: ReturnType<typeof deckRoutes>, path: string, e: Record<string, unknown> = { ...env, BROWSER }, method = "GET") => app.request(path, { method }, e);
+
+beforeEach(async () => { await putLegacyCatalogOnSale(env.DB); });
 
 describe("deck routes", () => {
   it("requires sign-in", async () => {
@@ -185,7 +188,7 @@ describe("deck routes", () => {
     expect(res.status).toBe(200);
     const stored = await res.json<any>();
     expect(stored.deckFrozenAt).not.toBeNull();
-    expect(stored.priceSnapshot.find((s: any) => s.key === "quick_fix")).toMatchObject({ priceCents: 89700, version: 2 });
+    expect(stored.priceSnapshot.find((s: any) => s.key === "quick_fix")).toMatchObject({ priceCents: 89700, version: 4 });
     expect(stored.valueCents).toBe(89700 + 12900 * 12);
     expect(await (await call("GET", `/api/deals/${deal.id}/deck.html`)).text()).toContain("$897");
   });
@@ -267,7 +270,7 @@ describe("a draft deck", () => {
     const { deal } = await seedDeck();
     await stampDeckFrozen(env.DB, deal.id);
     expect((await getDeal(env.DB, deal.id))!.deckFrozenAt).not.toBeNull();
-    await env.DB.batch([saveRecapStmt(env.DB, deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)))]);
+    await env.DB.batch([saveRecapStmt(env.DB, deal.id, RECAP, offerOf(OPTIONS, await listCurrentPackages(env.DB)), null)]);
     expect((await getDeal(env.DB, deal.id))!.deckFrozenAt).toBeNull();
   });
 });

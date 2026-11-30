@@ -1,12 +1,13 @@
 import { dollars } from "../../client/packagesView";
 import type { PackageKey } from "../db/packages";
+import { FOUNDING_SPOTS, STANDARD_PRICE_CENTS, isPlanKeys } from "../plan/terms";
 import type { DocumentsConfig } from "./config";
 
 /**
  * The clause library behind every proposal and SOW. The text is original and every clause is a plain function of ClauseCtx.
  * Bump this on ANY change to a clause's text, so a signed document can say which wording the client agreed to.
  */
-export const CLAUSE_LIBRARY_VERSION = 2;
+export const CLAUSE_LIBRARY_VERSION = 3;
 
 /** The only place the contract numbers live (spec §11). Clause text reads them from here; nothing else spells them out. */
 export const TERMS = {
@@ -19,12 +20,18 @@ export const TERMS = {
   terminationDays: 30,
   subscriptionMonths: 24,
   seoFirstTermMonths: 6,
+  planOffboardingDays: 30,
+  planEditMinutes: 60,
+  planReviewTexts: 50,
+  planProfilePosts: 4,
+  planArticles: 1,
 } as const;
 
 export type ClauseId =
   | "scope_exclusions" | "change_orders" | "revisions" | "content_delays" | "payment_terms" | "late_fee" | "work_pause" | "kill_fee"
   | "ownership" | "warranty" | "termination" | "client_content" | "ai_content" | "accessibility" | "site_credit" | "no_ranking"
-  | "care_terms" | "care_opt_out" | "subscription_term" | "seo_term" | "client_hosted";
+  | "care_terms" | "care_opt_out" | "subscription_term" | "seo_term" | "client_hosted"
+  | "plan_terms" | "plan_refund" | "plan_roadmap" | "plan_included" | "plan_costs" | "plan_leaving" | "plan_ownership" | "plan_founding";
 
 export interface ClauseCtx {
   providerName: string;
@@ -32,6 +39,8 @@ export interface ClauseCtx {
   clientName: string;
   keys: PackageKey[];
   careDeclined: boolean;
+  /** True when the plan deal is at the founding price (the first FOUNDING_SPOTS clients). Only the plan path reads it. */
+  founding: boolean;
   /** The standard hourly rate, from the packages catalog. Never hard-coded here. */
   hourlyCents: number;
   /** The hourly rate for Care clients, or null when the catalog has none. */
@@ -86,9 +95,39 @@ const LIBRARY: ClauseDef[] = [
     `The first term of the local SEO service is ${TERMS.seoFirstTermMonths} months, billed monthly. After that it continues month to month and either party may cancel with ${TERMS.terminationDays} days' written notice. ${c.providerName} reports on its work each month. Local SEO is separate from any Care plan and is not included in one.` },
   { id: "client_hosted", title: "Client-hosted site", applies: (c) => has(c, "client_hosted_surcharge"), text: (c) =>
     `${c.clientName} keeps its own hosting. ${c.clientName} gives ${c.providerName} the access needed to do the Care work and keeps that access working. ${c.providerName} is not responsible for outages, speed or security problems caused by the host, and the extra monthly charge in the schedule covers the added work of managing a host it does not control.` },
+  // The Siteline plan's own clauses. They never apply to a build option; clausesFor picks them for a plan deal by PLAN_CLAUSE_ORDER.
+  { id: "plan_terms", title: "Month to month", applies: () => false, text: (c) =>
+    `The Siteline plan runs month to month. There is no minimum term. It is paid in advance each month by autopay. ${c.clientName} may cancel at any time. Billing stops at the end of the month already paid for, and that last payment is the final payment.` },
+  { id: "plan_refund", title: "Refund before work starts", applies: () => false, text: (c) =>
+    `If ${c.clientName} cancels before the work-start date named in the welcome email, ${c.providerName} refunds the first month in full. After that date there are no refunds: the paid month runs to its end.` },
+  { id: "plan_roadmap", title: "The roadmap", applies: () => false, text: (c) =>
+    `Each month ${c.providerName} completes one step from ${c.clientName}'s roadmap, which starts from the list in this document and which ${c.providerName} keeps up to date. ${c.providerName} sets the order of the steps from the audit, and ${c.clientName} may ask for a step to move up. A step too big for one month is split into several. Anything ${c.clientName} asks for that is not in the plan becomes a future step, not an extra charge.` },
+  { id: "plan_included", title: "What each month includes", applies: () => false, text: (c) =>
+    `Each month the plan includes hosting, software updates, backups, uptime checks, a monthly report and up to ${TERMS.planEditMinutes / 60} hour of edits. What a step switches on keeps running each month, up to ${TERMS.planReviewTexts} review-request texts, ${TERMS.planProfilePosts} Google Business Profile posts and ${TERMS.planArticles} article or page. Unused time and limits do not roll over.` },
+  { id: "plan_costs", title: "Third-party costs", applies: () => false, text: (c) =>
+    `Some costs are not part of the plan, such as paid advertising or a third-party license. ${c.providerName} passes them through at cost, and only after ${c.clientName} approves each one in writing.` },
+  { id: "plan_leaving", title: "Leaving the plan", applies: () => false, text: (c) =>
+    `With the final payment, ${c.providerName} sends ${c.clientName} an export of the website and its database. ${c.clientName} then has ${TERMS.planOffboardingDays} days from the end of the last paid month to move the site to a new host or hand it to another developer. After that, ${c.providerName} takes the site down.` },
+  // DRAFT FOR THE LAWYER: the domain question is still open (spec section 10). It ships only behind the unchanged lawyer gate.
+  { id: "plan_ownership", title: "Ownership", applies: () => false, text: (c) =>
+    `${c.clientName} owns its own content, logo and photos at all times. The website files and database made for ${c.clientName} are delivered in the export with the final payment, for ${c.clientName} to use with any host or developer. ${c.providerName} keeps ownership of its own tools, templates and general know-how, and gives ${c.clientName} a lasting right to use them as part of the site.` },
+  { id: "plan_founding", title: "Founding price", applies: (c) => isPlanKeys(c.keys) && c.founding, text: (c) =>
+    `${c.clientName} is one of ${c.providerName}'s first ${FOUNDING_SPOTS} clients, so it pays the founding price shown in the schedule, not the standard ${dollars(STANDARD_PRICE_CENTS)} a month. That price holds for as long as the plan stays active without a break. If ${c.clientName} cancels and later comes back, the price at that time applies.` },
+];
+
+/** The clauses of a Siteline plan deal, in order. plan_founding drops out unless the deal is at the founding price. */
+export const PLAN_CLAUSE_ORDER: ClauseId[] = [
+  "plan_terms", "plan_refund", "plan_roadmap", "plan_included", "plan_costs", "plan_leaving", "plan_ownership", "plan_founding",
+  "late_fee", "work_pause", "client_content", "ai_content", "accessibility", "site_credit", "no_ranking",
 ];
 
 /** The clauses that apply to this document, in a fixed order. The text is plain sentences; no markup, no escaping (the renderer escapes). */
 export function clausesFor(ctx: ClauseCtx): RenderedClause[] {
-  return LIBRARY.filter((d) => !d.applies || d.applies(ctx)).map((d) => ({ id: d.id, title: d.title, text: d.text(ctx) }));
+  const render = (d: ClauseDef): RenderedClause => ({ id: d.id, title: d.title, text: d.text(ctx) });
+  if (isPlanKeys(ctx.keys)) {
+    const byId = new Map(LIBRARY.map((d) => [d.id, d]));
+    // plan_founding is the only plan clause whose own rule applies; the other plan clauses are plan-only by being listed here.
+    return PLAN_CLAUSE_ORDER.map((id) => byId.get(id)!).filter((d) => d.id !== "plan_founding" || ctx.founding).map(render);
+  }
+  return LIBRARY.filter((d) => !d.applies || d.applies(ctx)).map(render);
 }

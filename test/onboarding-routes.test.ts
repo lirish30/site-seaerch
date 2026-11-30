@@ -93,7 +93,7 @@ describe("owner onboarding routes", () => {
       const res = await owner("GET", `/deals/${s.dealId}/onboarding`);
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({
-        onboarding: null, stage: null, items: [], answers: {}, questions: [], link: null, welcomeApproval: null, silentDays: 0, canStart: false, canStartTest: false,
+        onboarding: null, stage: null, items: [], answers: {}, questions: [], link: null, welcomeApproval: null, silentDays: 0, canStart: false, canStartTest: false, plan: false,
       });
       expect((await owner("GET", "/deals/nope/onboarding")).status).toBe(404);
     });
@@ -324,6 +324,30 @@ describe("owner onboarding routes", () => {
       expect((await getOnboarding(env.DB, s.id))!.kickoffAt).toBe("2026-12-11T09:00:00.000Z");
       expect((await patch(s.id, { kickoffAt: null })).status).toBe(200);
       expect((await getOnboarding(env.DB, s.id))!.kickoffAt).toBeNull();
+    });
+
+    it("workStartsOn takes a real YYYY-MM-DD day or null, and nothing else", async () => {
+      const s = await seed();
+      for (const v of ["12/08/2026", "2026-12-8", "2026-02-31", "2026-13-01", "2026-12-08T10:00:00Z", "tomorrow", "", 5, true]) {
+        const res = await patch(s.id, { workStartsOn: v });
+        expect(res.status, String(v)).toBe(400);
+        expect((await res.json<any>()).fields).toHaveProperty("workStartsOn");
+      }
+      expect((await getOnboarding(env.DB, s.id))!.workStartsOn).toBeNull();
+      const ok = await patch(s.id, { workStartsOn: "2026-12-08" });
+      expect(ok.status).toBe(200);
+      expect((await ok.json<any>()).onboarding.workStartsOn).toBe("2026-12-08");
+      expect((await getOnboarding(env.DB, s.id))!.workStartsOn).toBe("2026-12-08");
+      expect((await patch(s.id, { workStartsOn: null })).status).toBe(200);
+      expect((await getOnboarding(env.DB, s.id))!.workStartsOn).toBeNull();
+    });
+
+    it("the saved date is in the state, and a build onboarding reports plan: false", async () => {
+      const s = await seed({ welcomeSent: false });
+      expect((await patch(s.id, { workStartsOn: "2026-12-08" })).status).toBe(200);
+      const body = await (await owner("GET", `/deals/${s.dealId}/onboarding`)).json<any>();
+      expect(body.plan).toBe(false);
+      expect(body.onboarding.workStartsOn).toBe("2026-12-08");
     });
 
     it("a field left out is not touched, an empty body or an unknown field is 400, an unknown onboarding is 404", async () => {

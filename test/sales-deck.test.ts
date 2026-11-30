@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { PLAN_KEY } from "../src/worker/plan/terms";
 import { KEEP, buildDeck, problemsOf, scorecardOf, type DeckInput, type DeckPackage, type DeckSlide } from "../src/worker/sales/deck";
 import type { Deal } from "../src/worker/db/deals";
 import type { PackageSnapshot } from "../src/worker/db/packages";
@@ -22,7 +23,7 @@ const OPTIONS = [opt("a", "Fix it", ["quick_fix"]), opt("b", "Fix it and keep it
 
 const deal = (o: Partial<Deal> = {}): Deal => ({
   id: "d1", businessId: "b1", stage: "recommendation_booked", source: "manual", skipCall: true, options: OPTIONS, recommendedOptionId: "b", priceSnapshot: SNAPSHOT, valueCents: null,
-  notes: null, callPrep: null, recap: null, deckFrozenAt: null, lostReason: null, createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null, ...o,
+  notes: null, callPrep: null, recap: null, roadmap: null, deckFrozenAt: null, lostReason: null, createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null, ...o,
 });
 const recap = (leadType: LeadType): CallRecap => ({
   playback: "You get most of your work by word of mouth and you want more water heater jobs.", recommendation: "Fix what is broken first, then keep the site looked after every month.",
@@ -261,5 +262,86 @@ describe("problemsOf and scorecardOf", () => {
     expect(scorecardOf({ ...base, partial: true, site_status: "ok" })).toEqual([]);
     for (const site_status of ["unreachable", "no_website", "parked", "blocked"] as const) expect(scorecardOf({ ...base, partial: false, site_status }), site_status).toEqual([]);
     expect(scorecardOf({ ...base, partial: false, site_status: "ok" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildDeck: a plan deal", () => {
+  const ROADMAP = ["Fix the call button on phones", "Add a page for each service", "New design"];
+  const PLAN = snap(PLAN_KEY, "Siteline plan", "monthly", 12900);
+  const planInput = (leadType: LeadType, founding: boolean, o: Partial<DeckInput> = {}): DeckInput => {
+    const snapshot = founding ? PLAN : { ...PLAN, priceCents: 19900 };
+    return input(leadType, {
+      deal: deal({ options: [{ ...opt("a", "The plan", [PLAN_KEY], true) }], recommendedOptionId: "a", priceSnapshot: [snapshot], roadmap: ROADMAP }),
+      catalog: [{ ...snapshot, founding, includes: ["Hosting and backups", "Monthly upkeep"] }], ...o,
+    });
+  };
+
+  it("keeps the lead type's slides minus the package slides, with roadmap then plan after the recommendation", () => {
+    const k = keys(buildDeck(planInput("wp_behind", true)));
+    expect(k).toEqual(["title", "agenda", "recap", "found", "scorecard", "recommendation", "roadmap", "plan", "about", "work", "timeline", "next", "thanks"]);
+    for (const gone of ["quick_fix", "care", "local_seo", "new_site", "options", "pay_new_site"]) expect(k).not.toContain(gone);
+  });
+
+  it("the roadmap slide lists one month per step, in order", () => {
+    const s = slide(buildDeck(planInput("wp_behind", true)), "roadmap");
+    expect(s.title).toBe("Your first months.");
+    expect(s.blocks).toContainEqual({ type: "text", text: "The roadmap", style: "eyebrow" });
+    expect(s.blocks).toContainEqual({ type: "list", items: [
+      { title: "Month 1", text: "Fix the call button on phones" }, { title: "Month 2", text: "Add a page for each service" }, { title: "Month 3", text: "New design" },
+    ] });
+    expect(s.speakerNote).toBe("This is the order I'd go in, from the audit and what you told me. You can ask for a step to move up; I set the order.");
+  });
+
+  it("has no roadmap slide when the deal has no roadmap", () => {
+    const i = planInput("wp_behind", true);
+    expect(keys(buildDeck({ ...i, deal: { ...i.deal, roadmap: null } }))).not.toContain("roadmap");
+  });
+
+  it("the plan slide shows the founding price with its line", () => {
+    const s = slide(buildDeck(planInput("wp_behind", true)), "plan");
+    expect(s.title).toBe("One plan.");
+    expect(s.blocks).toContainEqual({ type: "text", text: "Founding price for my first 10 clients, kept while you stay. $199 a month after that.", style: "fine" });
+    expect(s.blocks.find((b) => b.type === "price")).toMatchObject({ text: "$129/mo" });
+    expect(s.blocks).toContainEqual({ type: "list", items: [{ text: "Hosting and backups" }, { text: "Monthly upkeep" }] });
+    expect(s.blocks).toContainEqual({ type: "text", text: "Month to month. No contract, no setup fee. Your first month starts the work.", style: "lead" });
+    expect(s.speakerNote).toContain("Say the price once, then stop and let them react.");
+  });
+
+  it("the plan slide at the standard price has no founding line", () => {
+    const s = slide(buildDeck(planInput("wp_behind", false)), "plan");
+    expect(s.blocks.find((b) => b.type === "price")).toMatchObject({ text: "$199/mo" });
+    expect(strings(s).join("|")).not.toMatch(/founding/i);
+  });
+
+  it("a snapshot row missing from the catalog (founding unknown) falls back to the frozen price", () => {
+    const line = (priceCents: number) => {
+      const snapshot = { ...PLAN, priceCents };
+      const i = planInput("wp_behind", true);
+      return strings(slide(buildDeck({ ...i, deal: { ...i.deal, priceSnapshot: [snapshot] }, catalog: [{ ...snapshot }] }), "plan")).join("|");
+    };
+    expect(line(12900)).toContain("Founding price for my first 10 clients, kept while you stay. $199 a month after that.");
+    expect(line(19900)).not.toMatch(/founding/i);
+  });
+
+  it("the timeline has three rows", () => {
+    const rows = (lt: LeadType) => (slide(buildDeck(planInput(lt, true)), "timeline").blocks.find((b) => b.type === "list") as Extract<DeckSlide["blocks"][number], { type: "list" }>).items;
+    expect(rows("wp_behind")).toEqual([
+      { title: "Week 1", text: "Agreement and your first month. I move your site to my hosting and back it up before touching anything." },
+      { title: "Month 1", text: "Fix the call button on phones" },
+      { title: "Every month", text: "Upkeep runs in the background, and I do the next step on the roadmap." },
+    ]);
+    expect(rows("new_site")[0].text).toBe("Agreement and your first month. We start on the design.");
+  });
+
+  it("never says deposit, kill fee or change order", () => {
+    expect(JSON.stringify(buildDeck(planInput("wp_behind", true)))).not.toMatch(/deposit|kill fee|change order/i);
+    expect(JSON.stringify(buildDeck(planInput("new_site", true)))).not.toMatch(/deposit|kill fee|change order/i);
+  });
+
+  it("a legacy three-option deal (recapped before the switch) still opens with the old slides", () => {
+    const k = keys(buildDeck(input("wp_behind")));
+    expect(k).toEqual(["title", "agenda", "recap", "found", "scorecard", "recommendation", "quick_fix", "care", "options", "about", "work", "timeline", "next", "thanks"]);
+    expect(k).not.toContain("roadmap");
+    expect(k).not.toContain("plan");
   });
 });

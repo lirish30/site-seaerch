@@ -4,6 +4,7 @@ import { CLAUSE_LIBRARY_VERSION } from "../src/worker/documents/clauses";
 import { ESIGN_DISCLOSURE, ESIGN_VERSION } from "../src/worker/documents/consent";
 import type { ProposalContent } from "../src/worker/documents/proposal";
 import { PROPOSAL_CSP, renderProposalHtml } from "../src/worker/documents/render";
+import { PLAN_ROADMAP, planProposal } from "./fixtures/documents";
 
 const XSS = "<script>alert(1)</script>";
 const HASH = "ab".repeat(32);
@@ -175,5 +176,21 @@ describe("renderProposalHtml", () => {
   it("marks the page for its mode", () => {
     expect(renderProposalHtml(content(), opts({ mode: "pdf" }))).toContain(`<body class="pdf">`);
     expect(renderProposalHtml(content(), opts({ mode: "screen" }))).toContain(`<body class="screen">`);
+  });
+});
+
+/** What a plan client must never read (Review Focus 2). */
+export const PLAN_BANNED = /deposit|kill fee|change order|revision round|24 months/i;
+
+describe("renderProposalHtml for the Siteline plan", () => {
+  it("shows the roadmap and the first month, and none of the build wording", () => {
+    for (const founding of [true, false]) {
+      const html = renderProposalHtml(planProposal({ founding }), signed({ auditPage: true }));
+      expect(html).not.toMatch(PLAN_BANNED);
+      expect(html).toContain("First month, due at signing");
+      expect(html).toContain("$129");
+      for (const step of PLAN_ROADMAP) expect(html).toContain(step);
+      expect(html).toContain("Month to month");
+    }
   });
 });

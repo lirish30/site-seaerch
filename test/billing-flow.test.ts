@@ -17,6 +17,7 @@ import { E, deliver, signedDeal } from "./fixtures/close";
 import { OWNER_EMAIL, PROPOSAL_OPTIONS, REVIEWED_CONFIG, readyToSend, stubPdfRenderer } from "./fixtures/documents";
 import { resetProjectWork } from "./fixtures/projects";
 import { KEY, SECRET, invoiceEvent, stripeApi } from "./fixtures/stripe";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // Billing, end to end, through the entry points the app really uses: the signed Stripe webhook, the owner's routes under /api, the approvals route, the client's public /s/ and /c/
 // pages, the MCP tools and the daily cron, with the world replaced by fakes (Stripe, the mail transport, the PDF browser) and the clock (a fixed calendar in Los Angeles, UTC-8 in winter
@@ -42,6 +43,7 @@ let errors: ReturnType<typeof vi.spyOn>;
 let cookie = "";
 let cookieAt = 0;
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });

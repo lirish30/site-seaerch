@@ -13,6 +13,8 @@ import {
 import { getPackage, type Package } from "../db/packages";
 import { getSettings } from "../db/settings";
 import { sendEmail } from "../mail/send";
+import { FOUNDING_FULL_PROBLEM, foundingSpots } from "../plan/founding";
+import { FOUNDING_SPOTS } from "../plan/terms";
 import type { Settings } from "../types";
 import { parseDocumentsConfig, legalGate } from "./config";
 import { ESIGN_VERSION } from "./consent";
@@ -95,10 +97,10 @@ const stageAllows = (d: Deal) => d.stage === "recommended" || d.stage === "propo
 /**
  * Why a real send is refused, in the order Logan would fix them. Always: the lawyer's review is recorded (a test copy is no exception: it never goes
  * through here), the main mailbox can send, the client link base is set, the contact and lead are not blocked, the deal is still one a proposal can go out
- * on, the frozen prices still match their catalog versions. A document that is not a draft is refused, except one this same approval already sent (a
- * retry after the mail failed).
+ * on, the frozen prices still match their catalog versions, and a founding proposal still has a spot (`foundingSpots`, leaving this document out). A
+ * document that is not a draft is refused, except one this same approval already sent (a retry after the mail failed).
  */
-export async function sendProblems(env: Env, doc: Document, o: { approvalId?: string } = {}): Promise<string[]> {
+export async function sendProblems(env: Env, doc: Document, o: { approvalId?: string; now?: Date } = {}): Promise<string[]> {
   const db = env.DB;
   const problems: string[] = [];
   if (!doc.test && (await hasTestOnboarding(db, doc.dealId))) problems.push(TEST_ONBOARDING_PROBLEM);
@@ -130,20 +132,26 @@ export async function sendProblems(env: Env, doc: Document, o: { approvalId?: st
       else if (row.priceCents !== snap.priceCents || row.setupCents !== snap.setupCents) problems.push(`${snap.name}: the frozen price differs from its catalog version ${snap.version}. Do not send until the data is checked.`);
     }
   }
+  if (!doc.test && doc.content.plan?.founding && (await foundingSpots(db, o.now ?? new Date(), { excludeDocumentId: doc.id })).left === 0) problems.push(FOUNDING_FULL_PROBLEM);
   return problems;
 }
 
 export const CLIENT_BASE_PROBLEM = "Set CLIENT_LINK_BASE (an https address for client links, not the cold-email host) before sending.";
 
-/** Stamps a draft as sent: a fresh link token, the content frozen with its send and expiry days, its hash, and the owner's countersignature, in one step. */
+/**
+ * Stamps a draft as sent: a fresh link token, the content frozen with its send and expiry days, its hash, and the owner's countersignature, in one step.
+ * A real founding proposal is sent only while a founding spot is free, checked in the same statement (`markSent`'s `foundingLimit`).
+ */
 export async function sealProposal(env: Env, doc: Document, o: { now: Date; approvalId: string | null; test: boolean; settings: Settings }): Promise<Document> {
   if (!doc.test && !o.test && (await hasTestOnboarding(env.DB, doc.dealId))) throw new DocumentStateError(TEST_ONBOARDING_PROBLEM);
   const config = parseDocumentsConfig(o.settings.documents_config);
   const frozen = freezeProposal(doc.content, o.now, config.expiryDays);
   const contentSha256 = await sha256Hex(canonicalJson(frozen));
   const sentAt = o.now.toISOString();
+  const founding = !o.test && !doc.test && !!frozen.plan?.founding;
   return markSent(env.DB, doc.id, {
     token: newClientToken(), content: frozen, contentSha256, sentAt, expiresAt: frozen.header.expiresOn!, approvalId: o.approvalId, test: o.test,
+    ...(founding ? { foundingLimit: FOUNDING_SPOTS, now: sentAt } : {}),
     provider: {
       signerName: o.settings.your_name.trim(), signerEmail: o.settings.contact_email.trim(), signedAt: sentAt, ip: null, userAgent: null,
       consentText: o.test ? COUNTERSIGN_TEST_TEXT : COUNTERSIGN_TEXT, consentVersion: ESIGN_VERSION, contentSha256,

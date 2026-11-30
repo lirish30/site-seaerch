@@ -9,6 +9,7 @@ import { DEFAULT_WORK_CONFIG, parseWorkConfig } from "../src/worker/time/config"
 import { draftProposal } from "../src/worker/documents/service";
 import { readyToSend, seedProposalDeal } from "./fixtures/documents";
 import { newTask, resetProjectWork, seedProject } from "./fixtures/projects";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 let cookie = "";
 beforeAll(async () => {
@@ -16,6 +17,7 @@ beforeAll(async () => {
   cookie = r.headers.get("set-cookie")!.split(";")[0];
 });
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   await env.DB.batch(["billing_holds", "invoice_nudges", "invoices", "subscriptions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await resetProjectWork();
   await saveSettings(env.DB, { work_config: "{}" });

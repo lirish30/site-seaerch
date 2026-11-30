@@ -22,13 +22,24 @@ export function optionTotals(option: Option, catalog: Pick<Package, "key" | "kin
   return { upfrontCents, monthlyCents };
 }
 
-/** Human-readable problems with a set of three options; an empty list means it can go out. */
+/** The packages that may be offered: active, offered publicly, and not an hourly rate (a rate is not something to bundle). */
+export const saleOffers = (catalog: Package[]): Package[] => catalog.filter((p) => p.active && p.publicOffer && p.kind !== "hourly");
+
+/** One option while a single package is on sale (the Siteline plan), three otherwise. */
+export const optionCount = (catalog: Package[]): 1 | 3 => (saleOffers(catalog).length === 1 ? 1 : 3);
+
+/** Human-readable problems with a set of options (one, or three); an empty list means it can go out. */
 export function validateOptions(options: Option[], ctx: { platform: "wordpress" | "other"; catalog: Package[] }): string[] {
   const problems: string[] = [];
-  if (options.length !== 3) problems.push(`There must be exactly three options (there are ${options.length}).`);
+  const want = optionCount(ctx.catalog);
+  if (options.length !== want) {
+    problems.push(want === 1
+      ? `There must be exactly one option while the Siteline plan is the only offer (there are ${options.length}).`
+      : `There must be exactly three options (there are ${options.length}).`);
+  }
   const recommended = options.filter((o) => o.recommended).length;
   if (recommended !== 1) problems.push(`Exactly one option must be recommended (${recommended} are).`);
-  else if (options.length >= 2 && !options[1].recommended) problems.push("The recommended option must be the middle one.");
+  else if (want === 3 && options.length >= 2 && !options[1].recommended) problems.push("The recommended option must be the middle one.");
 
   for (const o of options) {
     const name = o.label.trim() || `Option ${o.id.toUpperCase()}`;

@@ -28,6 +28,7 @@ const FAR = "2099-01-01T00:00:00.000Z";
 const NOW = new Date("2026-12-03T10:00:00.000Z"); // Los Angeles: 3 December 2026, month 2026-12, quarter 2026-Q4, year 2026
 const OLD_KEYS = ["BUILD", "QUICKFIX", "CARE-0", "CARE-1", "CARE-4", "CARE-5", "CARE-3"];
 const SEO_KEYS = ["SEO-0", "SEO-1", "SEO-2", "SEO-3"];
+const PLAN_KEYS = ["PLAN-1"];
 
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
@@ -71,7 +72,7 @@ const seo = (key: string) => SEED_SOPS.find((t) => t.key === key)!;
 
 describe("the SEO seeds", () => {
   it("every seed passes validateTemplate and the SOP input schema, and the four new ones come after the old seven", () => {
-    expect(SEED_SOPS.map((t) => t.key)).toEqual([...OLD_KEYS, ...SEO_KEYS]);
+    expect(SEED_SOPS.map((t) => t.key)).toEqual([...OLD_KEYS, ...SEO_KEYS, ...PLAN_KEYS]);
     for (const t of SEED_SOPS) {
       expect(validateTemplate(t), t.key).toEqual([]);
       expect(SopTemplateInputSchema.safeParse(t).success, t.key).toBe(true);
@@ -139,9 +140,9 @@ describe("the SEO seeds", () => {
       env.DB.prepare(`DELETE FROM sop_templates WHERE key LIKE 'SEO-%'`),
       env.DB.prepare(`UPDATE sop_templates SET name = 'Mine', version = 4 WHERE key = 'CARE-0'`),
     ]);
-    expect((await listTemplates(env.DB, { includeInactive: true })).map((t) => t.key)).toEqual(OLD_KEYS);
+    expect((await listTemplates(env.DB, { includeInactive: true })).map((t) => t.key)).toEqual([...OLD_KEYS, ...PLAN_KEYS]);
     expect(await ensureSeedSops(env.DB)).toBe(4);
-    expect((await listTemplates(env.DB, { includeInactive: true })).map((t) => t.key)).toEqual([...OLD_KEYS, ...SEO_KEYS]);
+    expect((await listTemplates(env.DB, { includeInactive: true })).map((t) => t.key)).toEqual([...OLD_KEYS, ...PLAN_KEYS, ...SEO_KEYS]);
     expect(await getTemplate(env.DB, "CARE-0")).toMatchObject({ name: "Mine", version: 4 });
     expect((await getTemplate(env.DB, "SEO-0"))!.steps).toEqual(seo("SEO-0").steps);
     expect(await ensureSeedSops(env.DB)).toBe(0);

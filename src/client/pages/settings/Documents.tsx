@@ -6,6 +6,7 @@ import { SwitchRow } from "../../components/StepFields";
 import { api } from "../../api";
 import { CLAUSE_LIBRARY_VERSION, clausesFor } from "../../../worker/documents/clauses";
 import { PACKAGE_KEYS } from "../../../worker/db/packages";
+import { PLAN_KEY } from "../../../worker/plan/terms";
 import { DEFAULT_DOCUMENTS_CONFIG, legalGate, type DocumentsConfig } from "../../../worker/documents/config";
 import type { Package } from "../../packagesView";
 import { billingProblem, documentsProblem, readDocumentsDraft, type BillingConfig } from "../../settingsPagesView";
@@ -28,7 +29,12 @@ export default function Documents() {
   const provider = doc.value("business_name").trim() || doc.value("your_name").trim() || "the provider";
   // Every optional clause shows here (all packages, Care declined), so the reviewer reads the whole library once.
   const clauses = useMemo(() => clausesFor({
-    providerName: provider, clientName: "the client", keys: [...PACKAGE_KEYS], careDeclined: true,
+    providerName: provider, clientName: "the client", keys: [...PACKAGE_KEYS], careDeclined: true, founding: false,
+    hourlyCents: hourly?.priceCents ?? 0, hourlyCareCents: hourly?.altPriceCents ?? null, config: { ...DEFAULT_DOCUMENTS_CONFIG, ...cfg },
+  }), [provider, hourly, cfg.lateFeePercentMonthly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The Siteline plan has its own clause list (the ownership draft is the lawyer's open question), read as a founding-price plan so every plan clause shows.
+  const planClauses = useMemo(() => clausesFor({
+    providerName: provider, clientName: "the client", keys: [PLAN_KEY], careDeclined: false, founding: true,
     hourlyCents: hourly?.priceCents ?? 0, hourlyCareCents: hourly?.altPriceCents ?? null, config: { ...DEFAULT_DOCUMENTS_CONFIG, ...cfg },
   }), [provider, hourly, cfg.lateFeePercentMonthly]); // eslint-disable-line react-hooks/exhaustive-deps
   const num = (key: "lateFeePercentMonthly" | "expiryDays") => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -103,6 +109,16 @@ export default function Documents() {
           </header>
           <ol className="sox-clauses">
             {clauses.map((c) => <li key={c.id}><div><b>{c.title}</b><p>{c.text}</p></div></li>)}
+          </ol>
+        </section>
+
+        <section className="st-card">
+          <header>
+            <div><h2>Siteline plan clauses</h2><p>The wording the app puts in a Siteline plan proposal, shown at the founding price. Hand this section to your lawyer too.</p></div>
+            <Chip tone="outline">{planClauses.length} clauses · v{CLAUSE_LIBRARY_VERSION}</Chip>
+          </header>
+          <ol className="sox-clauses">
+            {planClauses.map((c) => <li key={c.id}><div><b>{c.title}</b><p>{c.text}</p></div></li>)}
           </ol>
         </section>
       </div>

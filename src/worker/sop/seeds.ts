@@ -1,3 +1,4 @@
+import { PLAN_KEY } from "../plan/terms";
 import type { MilestoneKey, OwnerTag, SopStep, SopTemplateInput } from "./model";
 
 /**
@@ -169,7 +170,7 @@ const CARE_0: SopTemplateInput = {
   kind: "project",
   cadence: null,
   cadenceDay: null,
-  appliesTo: ["care", "care_plus", "care_fallback"],
+  appliesTo: ["care", "care_plus", "care_fallback", PLAN_KEY],
   active: true,
   steps: stepsOf([
     {
@@ -194,7 +195,7 @@ const CARE_1: SopTemplateInput = {
   kind: "recurring",
   cadence: "weekly",
   cadenceDay: 3,
-  appliesTo: ["care", "care_plus", "care_fallback"],
+  appliesTo: ["care", "care_plus", "care_fallback", PLAN_KEY],
   active: true,
   steps: stepsOf([
     {
@@ -216,7 +217,7 @@ const CARE_4: SopTemplateInput = {
   kind: "recurring",
   cadence: "monthly",
   cadenceDay: 5,
-  appliesTo: ["care", "care_plus", "care_fallback"],
+  appliesTo: ["care", "care_plus", "care_fallback", PLAN_KEY],
   active: true,
   steps: stepsOf([
     {
@@ -239,7 +240,7 @@ const CARE_5: SopTemplateInput = {
   kind: "project",
   cadence: null,
   cadenceDay: null,
-  appliesTo: ["care", "care_plus", "care_fallback"],
+  appliesTo: ["care", "care_plus", "care_fallback", PLAN_KEY],
   active: true,
   steps: stepsOf([
     {
@@ -260,7 +261,7 @@ const CARE_3: SopTemplateInput = {
   kind: "project",
   cadence: null,
   cadenceDay: null,
-  appliesTo: ["care", "care_plus", "care_fallback"],
+  appliesTo: ["care", "care_plus", "care_fallback", PLAN_KEY],
   active: true,
   steps: stepsOf([
     {
@@ -296,6 +297,24 @@ const SEO_0: SopTemplateInput = {
         { key: "1.7", title: "Write the fix list and the 90-day plan", owner: CL, est: 15, done: "The fix list and a 90-day plan are written in plain words, the one-time setup fee is on them, and the client has accepted them in writing.", requires: ["1.6"], say: "Your fix list and 90-day plan are ready" },
         { key: "1.8", title: "Make the foundational fixes", owner: CL, est: 240, done: "Titles, descriptions, service pages, internal links, and the profile's categories, services and hours are fixed or noted as not possible and why. Logan has approved each change before it went live.", requires: ["1.7"], say: "We're making the first fixes to your site and profile" },
         { key: "1.9", title: "Check AI search readiness", owner: L, est: 30, done: "Structured data for the business and its services is on the site and passes a check, and the top 10 queries were tried by hand in AI answers with what showed up written down.", requires: ["1.8"], say: "We're checking how you show up in AI answers" },
+      ],
+    },
+  ]),
+};
+
+/** The Siteline plan's monthly job (Plan 18): one roadmap step. The sweep names the task after the client's next step. Attached when the plan's Care project starts, so it runs from month 1. */
+const PLAN_1: SopTemplateInput = {
+  key: "PLAN-1",
+  name: "Roadmap step",
+  kind: "recurring",
+  cadence: "monthly",
+  cadenceDay: 1,
+  appliesTo: [PLAN_KEY],
+  active: true,
+  steps: stepsOf([
+    {
+      key: "monthly", title: "Roadmap step", steps: [
+        { key: "1.1", title: "Do this month's roadmap step", owner: L, est: 120, done: "The step is done, ticked on the client's roadmap, and noted for the monthly report." },
       ],
     },
   ]),
@@ -364,4 +383,4 @@ const SEO_3: SopTemplateInput = {
   ]),
 };
 
-export const SEED_SOPS: SopTemplateInput[] = [BUILD, QUICKFIX, CARE_0, CARE_1, CARE_4, CARE_5, CARE_3, SEO_0, SEO_1, SEO_2, SEO_3];
+export const SEED_SOPS: SopTemplateInput[] = [BUILD, QUICKFIX, CARE_0, CARE_1, CARE_4, CARE_5, CARE_3, SEO_0, SEO_1, SEO_2, SEO_3, PLAN_1];

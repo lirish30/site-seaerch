@@ -3,6 +3,7 @@ import type { CallRecap } from "../queue/callRecap";
 import type { Deal } from "../db/deals";
 import type { Package, PackageKey, PackageSnapshot } from "../db/packages";
 import type { Audit, Finding, Settings } from "../types";
+import { FOUNDING_SPOTS, PLAN_KEY, STANDARD_PRICE_CENTS } from "../plan/terms";
 import { monthlyAtStakeCents, type DiscoveryNotes, type LeadType } from "./notes";
 import { optionTotals, type Option } from "./options";
 
@@ -12,14 +13,16 @@ import { optionTotals, type Option } from "./options";
  */
 export type DeckSlideKey =
   | "title" | "agenda" | "recap" | "found" | "scorecard" | "numbers" | "recommendation" | "quick_fix" | "care" | "local_seo" | "new_site"
-  | "options" | "pay_new_site" | "about" | "work" | "timeline" | "next" | "thanks";
+  | "options" | "pay_new_site" | "about" | "work" | "timeline" | "next" | "thanks" | "roadmap" | "plan";
 
 /** The template's slide order; the index plus one is the slide number. */
-export const DECK_ORDER: readonly DeckSlideKey[] = [
+const TEMPLATE_ORDER = [
   "title", "agenda", "recap", "found", "scorecard", "numbers", "recommendation", "quick_fix", "care", "local_seo", "new_site",
   "options", "pay_new_site", "about", "work", "timeline", "next", "thanks",
-];
-const at = (...n: number[]): DeckSlideKey[] => n.map((i) => DECK_ORDER[i - 1]);
+] as const satisfies readonly DeckSlideKey[];
+/** The template's order with the plan deal's two slides straight after the recommendation. */
+export const DECK_ORDER: readonly DeckSlideKey[] = [...TEMPLATE_ORDER.slice(0, 7), "roadmap", "plan", ...TEMPLATE_ORDER.slice(7)];
+const at = (...n: number[]): DeckSlideKey[] => n.map((i) => TEMPLATE_ORDER[i - 1]);
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 /** Slide 19's table: which slides each kind of lead keeps. */
@@ -32,7 +35,20 @@ export const KEEP: Record<LeadType, DeckSlideKey[]> = {
 };
 
 /** A catalog package as the deck needs it: the snapshot fields, plus the inclusions and the one-line summary (neither is a price). */
-export type DeckPackage = PackageSnapshot & { includes?: string[]; summary?: string };
+export type DeckPackage = PackageSnapshot & { includes?: string[]; summary?: string; founding?: boolean };
+
+/** The six slides that sell the old packages; a plan deal drops them. */
+const PACKAGE_SLIDES: readonly DeckSlideKey[] = ["quick_fix", "care", "local_seo", "new_site", "options", "pay_new_site"];
+
+/** True for a deal whose only option is the Siteline plan on its own. */
+export const isPlanDeal = (deal: Pick<Deal, "options">): boolean =>
+  deal.options?.length === 1 && deal.options[0].items.length === 1 && deal.options[0].items[0].key === PLAN_KEY;
+
+/** The slides a deal keeps: its lead type's set, and for a plan deal that set without the package slides (roadmap and plan stay). */
+function keepFor(input: DeckInput): DeckSlideKey[] {
+  const keep = KEEP[input.recap.leadType] ?? KEEP.wp_few_broken;
+  return isPlanDeal(input.deal) ? [...keep.filter((k) => !PACKAGE_SLIDES.includes(k)), "roadmap", "plan"] : keep;
+}
 
 export interface DeckInput {
   deal: Deal;
@@ -70,7 +86,7 @@ const CONSEQUENCE: Record<string, string> = {
 
 /** A snapshot as the `Package` the money helpers take (they read only the key, kind and the amounts). */
 const asPackage = (s: PackageSnapshot): Package => ({
-  ...s, id: `snap_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "",
+  ...s, id: `snap_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "",
 });
 const priceText = (s: PackageSnapshot) => formatPrice(asPackage(s));
 const snapshotFields = (s: PackageSnapshot): PackageSnapshot => ({
@@ -95,13 +111,13 @@ function makeCtx(input: DeckInput): Ctx {
   const source: PackageSnapshot[] = frozen.length > 0 ? frozen : input.catalog;
   const price = (key: PackageKey) => source.find((s) => s.key === key) ?? null;
   const options = input.deal.options ?? [];
-  const keep = KEEP[input.recap.leadType] ?? KEEP.wp_few_broken;
+  const keep = keepFor(input);
   const atStake = monthlyAtStakeCents(input.notes);
   return {
-    input, price, options, recommended: options[1] ?? null, atStake,
+    input, price, options, recommended: options.find((o) => o.recommended) ?? options[0] ?? null, atStake,
     includes: (key) => input.catalog.find((c) => c.key === key)?.includes ?? [],
     inAnyOption: (...keys) => {
-      const inRec = options[1]?.items.map((i) => i.key) ?? [];
+      const inRec = (options.find((o) => o.recommended) ?? options[0])?.items.map((i) => i.key) ?? [];
       return keys.find((k) => inRec.includes(k)) ?? keys.find((k) => options.some((o) => o.items.some((i) => i.key === k))) ?? null;
     },
     numbersShown: keep.includes("numbers") && atStake !== null,
@@ -219,6 +235,36 @@ const BUILD: Record<DeckSlideKey, (c: Ctx) => DeckSlide | null> = {
     ],
     speakerNote: "Say the recommendation out loud in one sentence before showing any prices. Then show only the package slides that match it.",
   }),
+
+  roadmap: (c) => {
+    const steps = c.input.deal.roadmap;
+    if (!steps || steps.length === 0) return null;
+    return {
+      key: "roadmap", title: "Your first months.",
+      blocks: [eyebrow("The roadmap"), { type: "list", items: steps.map((step, i) => ({ title: `Month ${i + 1}`, text: step })) }],
+      speakerNote: "This is the order I'd go in, from the audit and what you told me. You can ask for a step to move up; I set the order.",
+    };
+  },
+
+  plan: (c) => {
+    const s = c.price(PLAN_KEY);
+    if (!s) return null;
+    const row = c.input.catalog.find((p) => p.key === PLAN_KEY);
+    const inc = c.includes(PLAN_KEY);
+    // The catalog row says so; a snapshot whose row is missing is judged by its frozen price.
+    const founding = row?.founding ?? s.priceCents < STANDARD_PRICE_CENTS;
+    return {
+      key: "plan", title: "One plan.",
+      blocks: [
+        eyebrow("Investment"),
+        { type: "price", text: priceText(s), snapshot: snapshotFields(s) },
+        ...(founding ? [text(`Founding price for my first ${FOUNDING_SPOTS} clients, kept while you stay. ${dollars(STANDARD_PRICE_CENTS)} a month after that.`, "fine")] : []),
+        ...(inc.length ? [{ type: "list", items: inc.map((t) => ({ text: t })) } as DeckBlock] : []),
+        text("Month to month. No contract, no setup fee. Your first month starts the work.", "lead"),
+      ],
+      speakerNote: "Say the price once, then stop and let them react. If they cancel before work starts, the first month is refunded. After that they can stop any time and leave with an export of their site.",
+    };
+  },
 
   quick_fix: (c) => {
     const s = c.price("quick_fix");
@@ -350,6 +396,18 @@ const BUILD: Record<DeckSlideKey, (c: Ctx) => DeckSlide | null> = {
   },
 
   timeline: (c) => {
+    if (isPlanDeal(c.input.deal)) {
+      const first = c.input.deal.roadmap?.[0];
+      return {
+        key: "timeline", title: "What the first month looks like.",
+        blocks: [eyebrow("Timeline"), { type: "list", items: [
+          { title: "Week 1", text: c.input.recap.leadType === "new_site" ? "Agreement and your first month. We start on the design." : "Agreement and your first month. I move your site to my hosting and back it up before touching anything." },
+          ...(first ? [{ title: "Month 1", text: first }] : []),
+          { title: "Every month", text: "Upkeep runs in the background, and I do the next step on the roadmap." },
+        ] }],
+        speakerNote: "The rows follow the roadmap. Say what you will do first, and when you will start.",
+      };
+    }
     const rec = c.recommended?.items.map((i) => i.key) ?? [];
     const site = rec.some((k) => k === "starter_site" || k === "growth_site" || k === "website_subscription") || c.input.recap.leadType === "new_site";
     const care = rec.some((k) => k === "care" || k === "care_plus");
@@ -396,7 +454,7 @@ const BUILD: Record<DeckSlideKey, (c: Ctx) => DeckSlide | null> = {
 /** The deck for a deal: the slides its kind of lead keeps, in template order, minus any whose inputs are missing (never filled in with a guess). */
 export function buildDeck(input: DeckInput): DeckSlide[] {
   const ctx = makeCtx(input);
-  const keep = KEEP[input.recap.leadType] ?? KEEP.wp_few_broken;
+  const keep = keepFor(input);
   return DECK_ORDER.filter((k) => keep.includes(k)).map((k) => BUILD[k](ctx)).filter((s): s is DeckSlide => s !== null);
 }
 

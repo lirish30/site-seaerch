@@ -1,6 +1,8 @@
 import type { PublicSubscription } from "../worker/billing/checkout";
 import type { GradeView } from "../worker/clients/grade";
 import type { ClientRecord, ClientRow } from "../worker/clients/record";
+import type { RoadmapStep } from "../worker/db/roadmap";
+import type { PlanCancellation } from "../worker/db/planCancellations";
 import type { Grade } from "../worker/db/grade";
 import type { AccessItem, AccessKey, AccessStatus, Site, SiteFields } from "../worker/db/sites";
 import type { CareRow, IncidentView, SiteMonitoringView } from "../worker/monitoring/fleet";
@@ -81,6 +83,15 @@ export const clientsApi = {
   /** One checklist line: a new status, the NAME of a password manager item, or the owner note. Only the keys given change; null clears. */
   setAccess: (id: string, siteId: string, key: AccessKey, patch: { status?: AccessStatus; vaultItem?: string | null; note?: string | null }) =>
     api.put<{ item: AccessItem }>(`/clients/${encodeURIComponent(id)}/sites/${encodeURIComponent(siteId)}/access/${key}`, patch).then((r) => r.item),
+  /** The roadmap: add a step at the end, change a step's text or tick it, move it one place, delete it. */
+  addStep: (id: string, text: string) => api.post<{ step: RoadmapStep }>(`/clients/${encodeURIComponent(id)}/roadmap`, { text }).then((r) => r.step),
+  editStep: (id: string, stepId: string, patch: { text?: string; done?: boolean }) =>
+    api.patch<{ step: RoadmapStep }>(`/clients/${encodeURIComponent(id)}/roadmap/${encodeURIComponent(stepId)}`, patch).then((r) => r.step),
+  moveStep: (id: string, stepId: string, dir: "up" | "down") =>
+    api.post<{ roadmap: RoadmapStep[] }>(`/clients/${encodeURIComponent(id)}/roadmap/${encodeURIComponent(stepId)}/move`, { dir }).then((r) => r.roadmap),
+  deleteStep: (id: string, stepId: string) => api.del<unknown>(`/clients/${encodeURIComponent(id)}/roadmap/${encodeURIComponent(stepId)}`),
+  /** Cancels the client's Siteline plan; a repeat returns the same cancellation. */
+  cancelPlan: (id: string) => api.post<{ cancellation: PlanCancellation }>(`/clients/${encodeURIComponent(id)}/plan/cancel`, {}).then((r) => r.cancellation),
 };
 
 /** The Studio (Plan 15): social posts from a draft to posted. A post comes back with how many pictures it has, never where they are kept; a picture is `imageUrl`. Nothing here posts anywhere. */

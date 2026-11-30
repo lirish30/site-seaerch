@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 describe("SEED_SOPS", () => {
   it("every seed passes validateTemplate", () => {
-    expect(SEED_SOPS.map((t) => t.key)).toEqual(["BUILD", "QUICKFIX", "CARE-0", "CARE-1", "CARE-4", "CARE-5", "CARE-3", "SEO-0", "SEO-1", "SEO-2", "SEO-3"]);
+    expect(SEED_SOPS.map((t) => t.key)).toEqual(["BUILD", "QUICKFIX", "CARE-0", "CARE-1", "CARE-4", "CARE-5", "CARE-3", "SEO-0", "SEO-1", "SEO-2", "SEO-3", "PLAN-1"]);
     for (const t of SEED_SOPS) {
       expect(validateTemplate(t), t.key).toEqual([]);
       const parsed = SopTemplateInputSchema.safeParse(t);
@@ -109,9 +109,20 @@ describe("SEED_SOPS", () => {
     expect(q.steps.at(-1)!.title).toMatch(/review/i);
   });
 
+  it("CARE-0, 1, 3, 4 and 5 also apply to the Siteline plan, and PLAN-1 is the monthly roadmap step", () => {
+    for (const k of ["CARE-0", "CARE-1", "CARE-3", "CARE-4", "CARE-5"]) expect(SEED_SOPS.find((t) => t.key === k)!.appliesTo, k).toContain("siteline_plan");
+    const p = SEED_SOPS.find((t) => t.key === "PLAN-1")!;
+    expect(p).toMatchObject({ name: "Roadmap step", kind: "recurring", cadence: "monthly", cadenceDay: 1, appliesTo: ["siteline_plan"], active: true });
+    expect(p.steps).toHaveLength(1);
+    expect(p.steps[0]).toMatchObject({
+      key: "1.1", title: "Do this month's roadmap step", owner: "logan", estMinutes: 120,
+      doneWhen: "The step is done, ticked on the client's roadmap, and noted for the monthly report.",
+    });
+  });
+
   it("the care templates have the steps and cadence from the brief", () => {
     const c0 = SEED_SOPS.find((t) => t.key === "CARE-0")!;
-    expect(c0).toMatchObject({ name: "Care onboarding", kind: "project", appliesTo: ["care", "care_plus", "care_fallback"] });
+    expect(c0).toMatchObject({ name: "Care onboarding", kind: "project", appliesTo: ["care", "care_plus", "care_fallback", "siteline_plan"] });
     expect(c0.steps).toHaveLength(9);
     const c1 = SEED_SOPS.find((t) => t.key === "CARE-1")!;
     expect(c1).toMatchObject({ name: "Care weekly update", kind: "recurring", cadence: "weekly", cadenceDay: 3 });
@@ -120,10 +131,10 @@ describe("SEED_SOPS", () => {
     expect(c4).toMatchObject({ name: "Care monthly report", kind: "recurring", cadence: "monthly", cadenceDay: 5 });
     expect(c4.steps).toHaveLength(6);
     const c5 = SEED_SOPS.find((t) => t.key === "CARE-5")!;
-    expect(c5).toMatchObject({ name: "Care incident", kind: "project", cadence: null, active: true, appliesTo: ["care", "care_plus", "care_fallback"] });
+    expect(c5).toMatchObject({ name: "Care incident", kind: "project", cadence: null, active: true, appliesTo: ["care", "care_plus", "care_fallback", "siteline_plan"] });
     expect(c5.steps.map((s) => [s.title, s.owner])).toEqual([["Contain it", "claude"], ["Restore or clean up", "claude_drafts"], ["Tell the client", "claude_drafts"], ["Write the post-incident note", "claude_drafts"]]);
     const c3 = SEED_SOPS.find((t) => t.key === "CARE-3")!;
-    expect(c3).toMatchObject({ name: "Care edit request", kind: "project", cadence: null, active: true, appliesTo: ["care", "care_plus", "care_fallback"] });
+    expect(c3).toMatchObject({ name: "Care edit request", kind: "project", cadence: null, active: true, appliesTo: ["care", "care_plus", "care_fallback", "siteline_plan"] });
     expect(c3.steps.map((s) => [s.title, s.owner])).toEqual([
       ["Log the request", "claude"], ["Check the scope", "claude_drafts"], ["Make the change and take before and after pictures", "claude"],
       ["Approve, publish and reply", "claude_drafts"], ["Log the minutes", "claude"],
@@ -132,11 +143,11 @@ describe("SEED_SOPS", () => {
 });
 
 describe("ensureSeedSops", () => {
-  it("ensureSeedSops inserts eleven and a second call inserts none", async () => {
-    expect(await ensureSeedSops(env.DB)).toBe(11);
+  it("ensureSeedSops inserts twelve and a second call inserts none", async () => {
+    expect(await ensureSeedSops(env.DB)).toBe(12);
     expect(await ensureSeedSops(env.DB)).toBe(0);
     const all = await listTemplates(env.DB);
-    expect(all.map((t) => t.key)).toEqual(["BUILD", "QUICKFIX", "CARE-0", "CARE-1", "CARE-4", "CARE-5", "CARE-3", "SEO-0", "SEO-1", "SEO-2", "SEO-3"]);
+    expect(all.map((t) => t.key)).toEqual(["BUILD", "QUICKFIX", "CARE-0", "CARE-1", "CARE-4", "CARE-5", "CARE-3", "SEO-0", "SEO-1", "SEO-2", "SEO-3", "PLAN-1"]);
     expect(all.every((t) => t.version === 1 && t.active)).toBe(true);
     for (const seed of SEED_SOPS) {
       const stored = all.find((t) => t.key === seed.key)!;

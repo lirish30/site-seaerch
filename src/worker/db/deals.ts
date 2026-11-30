@@ -12,6 +12,8 @@ export interface Deal {
   id: string; businessId: string; stage: DealStage; source: "booking" | "manual"; skipCall: boolean;
   options: Option[] | null; recommendedOptionId: "a" | "b" | "c" | null; priceSnapshot: PackageSnapshot[]; valueCents: number | null;
   notes: DiscoveryNotes | null; callPrep: CallPrep | null; recap: CallRecap | null;
+  /** The plan's first roadmap, one step a month in the order Logan would do them; null on a deal that has none. */
+  roadmap: string[] | null;
   deckFrozenAt: string | null; lostReason: string | null; createdAt: string; updatedAt: string; closedAt: string | null;
 }
 
@@ -23,7 +25,7 @@ export class DealInputError extends Error {}
 interface Row {
   id: string; business_id: string; stage: DealStage; source: "booking" | "manual"; skip_call: number;
   options: string | null; recommended_option_id: "a" | "b" | "c" | null; price_snapshot: string; value_cents: number | null;
-  notes: string | null; call_prep: string | null; recap: string | null;
+  notes: string | null; call_prep: string | null; recap: string | null; roadmap: string | null;
   deck_frozen_at: string | null; lost_reason: string | null; created_at: string; updated_at: string; closed_at: string | null;
 }
 
@@ -67,6 +69,7 @@ const toDeal = (r: Row): Deal => ({
   priceSnapshot: parse<PackageSnapshot[]>(r.price_snapshot, Array.isArray) ?? [],
   valueCents: r.value_cents,
   notes: parse<DiscoveryNotes>(r.notes, isNotes), callPrep: parse<CallPrep>(r.call_prep, isCallPrep), recap: parse<CallRecap>(r.recap, isRecap),
+  roadmap: parse<string[]>(r.roadmap, isStrings),
   deckFrozenAt: r.deck_frozen_at, lostReason: r.lost_reason, createdAt: r.created_at, updatedAt: r.updated_at, closedAt: r.closed_at,
 });
 
@@ -144,9 +147,14 @@ export interface DealOffer { options: Option[]; recommendedOptionId: "a" | "b" |
  * Stores the recap Claude wrote with its options, in one statement. Background work, so `updated_at` is left alone (like the call prep). A new recap
  * brings a new price snapshot, so the deck is a draft again (`deck_frozen_at` cleared): the next view freezes the new prices.
  */
-export function saveRecapStmt(db: D1Database, id: string, recap: CallRecap, o: DealOffer): D1PreparedStatement {
-  return db.prepare(`UPDATE deals SET recap = ?, options = ?, recommended_option_id = ?, price_snapshot = ?, value_cents = ?, deck_frozen_at = NULL WHERE id = ?`)
-    .bind(JSON.stringify(recap), JSON.stringify(o.options), o.recommendedOptionId, JSON.stringify(o.priceSnapshot), o.valueCents, id);
+export function saveRecapStmt(db: D1Database, id: string, recap: CallRecap, o: DealOffer, roadmap: string[] | null): D1PreparedStatement {
+  return db.prepare(`UPDATE deals SET recap = ?, options = ?, recommended_option_id = ?, price_snapshot = ?, value_cents = ?, roadmap = ?, deck_frozen_at = NULL WHERE id = ?`)
+    .bind(JSON.stringify(recap), JSON.stringify(o.options), o.recommendedOptionId, JSON.stringify(o.priceSnapshot), o.valueCents, roadmap === null ? null : JSON.stringify(roadmap), id);
+}
+
+/** Stores Logan's edit of the roadmap. His own work, so it counts as a touch; the deck shows the roadmap, so it is a draft again (`deck_frozen_at` cleared). */
+export async function saveRoadmap(db: D1Database, id: string, steps: string[]): Promise<void> {
+  await db.prepare(`UPDATE deals SET roadmap = ?, deck_frozen_at = NULL, updated_at = ? WHERE id = ?`).bind(JSON.stringify(steps), new Date().toISOString(), id).run();
 }
 
 /** Stores Logan's edit of the three options. His own work, so it counts as a touch. It re-snapshots the prices, so the deck is a draft again (`deck_frozen_at` cleared). */

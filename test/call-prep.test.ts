@@ -61,7 +61,7 @@ const good = (over: Record<string, unknown> = {}) => ({
   opener: "Thanks for booking, Pat. Twenty minutes, mostly me listening.",
   flags: [{ findingCode: "no_https", talkingPoint: "The site shows as not secure in the browser.", askThis: "Has anyone mentioned it?" }],
   questionNotes: [{ n: 4, tailored: "Ask what a typical repair is worth." }],
-  pushbacks: [1, 2, 3].map((n) => ({ objection: `Objection ${n}`, answer: `Answer ${n}, Quick Fix is {{quick_fix}}.` })),
+  pushbacks: [1, 2, 3].map((n) => ({ objection: `Objection ${n}`, answer: `Answer ${n}, The plan is {{siteline_plan}}.` })),
   watchFor: ["Says 'just fix it'"],
   ...over,
 });
@@ -100,7 +100,9 @@ describe("call.prep kind", () => {
     expect(audit.id).toBeTruthy();
     // The instructions carry the fixed structure and the ten questions, with prices only as merge fields.
     expect(instructions).toContain("What would stop you from moving ahead if the plan made sense?");
-    expect(instructions).toContain("{{quick_fix}}");
+    expect(instructions).toContain("{{siteline_plan}}");
+    expect(instructions).toMatch(/Valid keys: siteline_plan\./);
+    expect(instructions).not.toContain("{{quick_fix}}");
     expect(instructions).not.toMatch(/\$\s?\d/);
     expect(instructions).toMatch(/never replace/i);
   });
@@ -189,7 +191,7 @@ describe("call.prep kind", () => {
     }
     expect((await getDeal(env.DB, deal.id))!.callPrep).toBeNull();
     // Merge fields are how a price is written, and plain numbers are fine.
-    expect(await completeTask(env, task.id, good({ opener: "Twenty minutes, 5 calls to make, Quick Fix is {{quick_fix}}." }))).toEqual({ ok: true });
+    expect(await completeTask(env, task.id, good({ opener: "Twenty minutes, 5 calls to make, The plan is {{siteline_plan}}." }))).toEqual({ ok: true });
   });
 
   it("a pushback with an unknown merge field is refused", async () => {

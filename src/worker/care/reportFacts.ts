@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dayKey, wallToUtc } from "../booking/slots";
-import { LIVE } from "../clients/record";
+import { CARE_KEYS, LIVE } from "../clients/record";
 import { uptimeDays } from "../db/careReports";
 import { monitoredSiteSql } from "../db/monitoring";
 import { siteDomain } from "../db/businesses";
@@ -9,6 +9,7 @@ import { toSite, type Site, type SiteRow } from "../db/sites";
 import type { Env } from "../env";
 import { MIN_CHECKS_FOR_A_DAY, uptimeOf } from "../monitoring/rollup";
 import { runPageSpeed } from "../pagespeed";
+import { PLAN_KEY } from "../plan/terms";
 import { periodLabel, zoneOf } from "../sop/cadence";
 import { hasTrafficData, plainTraffic, TrafficFacts } from "../traffic/facts";
 import { trafficFor } from "../traffic/forClient";
@@ -67,6 +68,8 @@ export const ReportFacts = z.object({
   })).max(10),
   /** What Google counted for the client's sites that month (Plan 16). Absent (a report frozen before it) or null: no section, and nothing said. */
   traffic: TrafficFacts.nullable().optional(),
+  /** True for a Siteline plan client: the words say "monthly report", never Care. Absent (a report frozen before it): a Care client. */
+  plan: z.boolean().optional(),
   generatedAt: z.string().min(1).max(40),
 });
 export type ReportFacts = z.infer<typeof ReportFacts>;
@@ -210,8 +213,18 @@ export async function buildFacts(env: Env, businessId: string, period: string, n
     edits: ledger ? { ...ledger, requestsDone } : null,
     renewals: await renewalsOf(env, businessId, sites, dayKey(now.getTime(), tz)),
     traffic: await trafficFor(env.DB, businessId, period),
+    plan: await isPlanClient(env.DB, businessId),
     generatedAt: now.toISOString(),
   });
+}
+
+/** Whether the client's newest Care-type subscription that ever started is the Siteline plan (a cancelled one still is, for its last report). */
+async function isPlanClient(db: D1Database, businessId: string): Promise<boolean> {
+  const r = await db.prepare(
+    `SELECT package_key FROM subscriptions WHERE business_id = ? AND status IN ('active', 'past_due', 'cancelled', 'ended') AND package_key IN (${CARE_KEYS.map(() => "?").join(",")})
+     ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+  ).bind(businessId, ...CARE_KEYS).first<{ package_key: string }>();
+  return r?.package_key === PLAN_KEY;
 }
 
 // --- the plain summary -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -227,7 +240,7 @@ const SENTENCES_PER_SITE_UP_TO = 3;
  * whole), no address, and no word that came from a client's site. What was not measured is left out, never said as zero.
  */
 export function plainSummary(f: ReportFacts): string {
-  const lines: string[] = [`Care report for ${f.label}.`];
+  const lines: string[] = [`${f.plan ? "Monthly" : "Care"} report for ${f.label}.`];
   const few = f.sites.length <= SENTENCES_PER_SITE_UP_TO;
   const firstOfMonth = `${f.period}-01`;
 

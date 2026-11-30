@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dollars, formatPrice } from "../../client/packagesView";
 import type { Deal } from "../db/deals";
 import { PACKAGE_KEYS, type Package, type PackageKey, type PackageSnapshot } from "../db/packages";
+import { PLAN_KEY, isPlanKeys } from "../plan/terms";
 import { validateOptions, type Option } from "../sales/options";
 import { CLAUSE_LIBRARY_VERSION, TERMS, clausesFor, type ClauseId, type RenderedClause } from "./clauses";
 import type { DocumentsConfig } from "./config";
@@ -22,6 +23,8 @@ export interface ProposalContent {
   careDeclined: boolean;
   clauses: RenderedClause[];
   clauseLibraryVersion: number;
+  /** Set for a Siteline plan proposal: whether it is at the founding price, and the roadmap it shows. Absent on documents made before the plan existed. */
+  plan?: { founding: boolean; roadmap: string[] } | null;
 }
 
 export interface ProposalEdits { scopeNotes?: string; extraAssumptions?: string[]; extraOutOfScope?: string[]; careDeclined?: boolean }
@@ -57,6 +60,7 @@ export const ProposalContentSchema = z.object({
   careDeclined: z.boolean(),
   clauses: z.array(z.object({ id: z.custom<ClauseId>((v) => typeof v === "string"), title: z.string(), text: z.string() })),
   clauseLibraryVersion: z.number().int().min(1),
+  plan: z.object({ founding: z.boolean(), roadmap: list }).nullable().optional(),
 }) satisfies z.ZodType<ProposalContent>;
 
 /** The assumptions and exclusions every proposal starts with; the owner's own are added after them (the Proposal tab reads its extras back by skipping these). */
@@ -72,6 +76,24 @@ export const DEFAULT_OUT_OF_SCOPE = [
   "Pages, features and integrations that are not listed in the scope.",
   "Changes after approval beyond the included revision rounds. Those are change orders.",
 ];
+
+const PLAN_ASSUMPTIONS = [
+  "The client gives access to the website, domain and Google profile, and sends content and approvals on time.",
+  "Siteline hosts the website for as long as the plan runs.",
+  "The client owns, or has permission to use, everything it supplies.",
+  "Search rankings, traffic and leads are not promised.",
+];
+const PLAN_OUT_OF_SCOPE = [
+  "Third-party costs such as paid advertising or software licenses. These are passed through at cost, only with written approval.",
+  "Anything not on the roadmap yet. It becomes a future roadmap step, not an extra charge.",
+];
+
+/** The assumptions and exclusions a proposal starts with: the plan's own for a Siteline plan, the build ones otherwise. */
+export function proposalDefaults(isPlan: boolean): { assumptions: string[]; outOfScope: string[] } {
+  return isPlan ? { assumptions: PLAN_ASSUMPTIONS, outOfScope: PLAN_OUT_OF_SCOPE } : { assumptions: DEFAULT_ASSUMPTIONS, outOfScope: DEFAULT_OUT_OF_SCOPE };
+}
+
+const PLAN_EVERY_MONTH = "Upkeep runs in the background: hosting, updates, backups, uptime checks, a monthly report and up to an hour of edits.";
 
 const CARE_KEYS: PackageKey[] = ["care", "care_plus", "care_fallback"];
 
@@ -100,6 +122,14 @@ function phasesFor(keys: PackageKey[], schedule: PaymentSchedule): ProposalConte
     return schedule.recurring.length > 0 ? [...fixes, monthly] : fixes;
   }
   return [{ name: "Setup", summary: "We set up the accounts and tools the monthly work needs.", milestoneId: null }, monthly];
+}
+
+/** One phase for each roadmap step, then the monthly upkeep. */
+function planPhases(roadmap: string[]): ProposalContent["phases"] {
+  return [
+    ...roadmap.map((step, n) => ({ name: `Month ${n + 1}`, summary: step, milestoneId: null })),
+    { name: "Every month", summary: PLAN_EVERY_MONTH, milestoneId: null },
+  ];
 }
 
 /**
@@ -131,15 +161,19 @@ export function buildProposal(i: {
     rows.set(item.key, { snap, row });
   }
 
-  // A package that was switched off after the sale cannot block its own proposal, so the rows are checked as active. The platform, Care and discount rules still apply.
-  const catalog = [...rows.values()].map(({ row }) => ({ ...row, active: true }));
+  // A package that was switched off or taken off public sale after the deal snapshotted it cannot block its own proposal, so the rows are checked as active and public. The platform, Care and discount rules still apply.
+  const catalog = [...rows.values()].map(({ row }) => ({ ...row, active: true, publicOffer: true }));
   const name = option.label.trim() || `Option ${option.id.toUpperCase()}`;
   const problems = validateOptions(deal.options, { platform: i.platform, catalog }).filter((p) => p.startsWith(`${name}:`));
   if (problems.length > 0) throw new ProposalError(problems.join(" "));
 
   const keys = option.items.map((it) => it.key);
+  const isPlan = isPlanKeys(keys);
+  // Only a plan carries a roadmap and a founding flag. The flag is the frozen version's own row (a snapshotted row is always found above).
+  const plan = isPlan ? { founding: rows.get(PLAN_KEY)!.row.founding, roadmap: deal.roadmap ?? [] } : null;
+  if (plan && plan.roadmap.length === 0) throw new ProposalError("Add the roadmap on the Recap tab first: the proposal shows it.");
   const hasCare = keys.some((k) => CARE_KEYS.includes(k));
-  const careDeclined = i.edits.careDeclined === true;
+  const careDeclined = !isPlan && i.edits.careDeclined === true;
   if (careDeclined && hasCare) throw new ProposalError("Care is in this option, so it cannot also be declined. Remove Care from the option or keep it.");
   if (keys.some((k) => BUILD_KEYS.includes(k)) && !hasCare && !careDeclined) {
     throw new ProposalError("Care is on by default on every new site. Add Care to this option, or record that the client declined it.");
@@ -151,6 +185,7 @@ export function buildProposal(i: {
 
   const clean = (xs: string[] | undefined) => (xs ?? []).map((x) => x.trim()).filter(Boolean);
   const providerBusiness = i.settings.business_name.trim();
+  const defaults = proposalDefaults(isPlan);
   const content: ProposalContent = {
     header: {
       reference: `SL-${deal.id.slice(0, 6).toUpperCase()}`, version: i.version, preparedOn: i.now.toISOString(), sentOn: null, expiresOn: null,
@@ -163,16 +198,17 @@ export function buildProposal(i: {
       return { key: snap.key, version: snap.version, name: snap.name, priceLine: priceLine(snap, row, it.setupDiscountCents ?? 0), includes: row.includes };
     }),
     scopeNotes: (i.edits.scopeNotes ?? "").trim(),
-    assumptions: [...DEFAULT_ASSUMPTIONS, ...clean(i.edits.extraAssumptions)],
-    outOfScope: [...DEFAULT_OUT_OF_SCOPE, ...clean(i.edits.extraOutOfScope)],
-    phases: phasesFor(keys, schedule),
+    assumptions: [...defaults.assumptions, ...clean(i.edits.extraAssumptions)],
+    outOfScope: [...defaults.outOfScope, ...clean(i.edits.extraOutOfScope)],
+    phases: plan ? planPhases(plan.roadmap) : phasesFor(keys, schedule),
     schedule,
     careDeclined,
     clauses: clausesFor({
-      providerName: providerBusiness || i.settings.your_name.trim(), clientName: i.client.name.trim(), keys, careDeclined,
+      providerName: providerBusiness || i.settings.your_name.trim(), clientName: i.client.name.trim(), keys, careDeclined, founding: plan?.founding ?? false,
       hourlyCents: i.catalogHourly.hourlyCents, hourlyCareCents: i.catalogHourly.hourlyCareCents, config: i.config,
     }),
     clauseLibraryVersion: CLAUSE_LIBRARY_VERSION,
+    plan,
   };
   const parsed = ProposalContentSchema.safeParse(content);
   if (!parsed.success) {

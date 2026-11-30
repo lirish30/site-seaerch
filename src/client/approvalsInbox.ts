@@ -21,7 +21,7 @@ export const BUCKETS: { key: Bucket; label: string; icon: IconName }[] = [
 
 const KIND_BUCKET: Record<string, Bucket> = {
   "email.send": "emails", "ladder.mail": "emails", "meeting.followup": "emails", "onboarding.welcome": "emails", "onboarding.nudge": "emails",
-  "invoice.send": "invoices", "invoice.reminder": "invoices", "invoice.pause_notice": "invoices", "subscription.start": "invoices", "subscription.term_notice": "invoices",
+  "invoice.send": "invoices", "invoice.reminder": "invoices", "invoice.pause_notice": "invoices", "subscription.start": "invoices", "subscription.term_notice": "invoices", "plan.cancel_notice": "invoices",
   "proposal.send": "documents", "change_order.send": "documents", "change_order.draft": "documents",
   "care.report": "reports", "seo.report": "reports", "strategy.memo": "reports",
   "video.publish": "videos",
@@ -35,7 +35,7 @@ export const isBucket = (s: string | null): s is Bucket => !!s && BUCKETS.some((
 
 const KIND_NAME: Record<string, string> = {
   "email.send": "Email", "ladder.mail": "Client letter", "meeting.followup": "Meeting follow-up", "onboarding.welcome": "Onboarding welcome", "onboarding.nudge": "Onboarding reminder",
-  "invoice.send": "Invoice", "invoice.reminder": "Payment reminder", "invoice.pause_notice": "Pause notice", "subscription.start": "Subscription link", "subscription.term_notice": "Term notice",
+  "invoice.send": "Invoice", "invoice.reminder": "Payment reminder", "invoice.pause_notice": "Pause notice", "subscription.start": "Subscription link", "subscription.term_notice": "Term notice", "plan.cancel_notice": "Plan cancellation notice",
   "proposal.send": "Proposal", "change_order.send": "Change order", "change_order.draft": "Change order draft",
   "care.report": "Monthly report", "seo.report": "Local SEO report", "strategy.memo": "Strategy memo",
   "video.publish": "Video audit", "studio.post": "Social post", "sop.review": "Claude's step", "care.updates": "Site updates", "lead.note": "Lead note",
@@ -97,6 +97,7 @@ export function oneByOneReason(kind: string): string {
     case "invoice.send": case "subscription.start": return "This asks a client for money, so check the amount first.";
     case "care.updates": return "These update live sites, so check the list first.";
     case "care.report": case "seo.report": return "The report carries free text to a client, so read who wrote it.";
+    case "plan.price_step": return "This changes the price every new deal takes, so read it first.";
     default: return "";
   }
 }

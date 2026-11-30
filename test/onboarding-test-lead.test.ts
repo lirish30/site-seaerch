@@ -7,6 +7,7 @@ import { TEST_ONBOARDING_PROBLEM, draftProposal, sealProposal, sendProblems, sen
 import type { Env } from "../src/worker/env";
 import { setMailDeps } from "../src/worker/mail/deps";
 import { readyToSend, seedProposalDeal } from "./fixtures/documents";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // A test onboarding owns its deal's one onboarding slot for good, so a real proposal must never be drafted or sent on such a deal.
 const E = env as Env;
@@ -20,7 +21,7 @@ beforeAll(async () => {
 });
 const call = (method: string, path: string, body?: unknown) =>
   SELF.fetch(`https://x${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { cookie, "content-type": "application/json" } });
-beforeEach(async () => { await readyToSend(); });
+beforeEach(async () => { await putLegacyCatalogOnSale(env.DB); await readyToSend(); });
 afterEach(() => setMailDeps(null));
 
 /** A deal at `recommended`; with `testOnboarding`, one that already has a test onboarding hanging off a draft test copy. */

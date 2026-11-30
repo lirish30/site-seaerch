@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Env } from "../env";
 import { PACKAGE_KEYS, PackageInputError, getPackage, listCurrentPackages, savePackage, type PackageKey } from "../db/packages";
+import { foundingSpots } from "../plan/founding";
 
 const cents = z.number().int("must be a whole number of cents").min(0, "cannot be negative").max(100_000_000);
 
@@ -21,6 +22,9 @@ const bad = (e: z.ZodError) => e.issues.map((i) => (i.path.length ? `${i.path.jo
 export const packageRoutes = new Hono<{ Bindings: Env }>();
 
 packageRoutes.get("/", async (c) => c.json(await listCurrentPackages(c.env.DB)));
+
+/** The founding spots: how many of the plan's founding places are signed, held by sent proposals, and left. */
+packageRoutes.get("/founding", async (c) => c.json(await foundingSpots(c.env.DB, new Date())));
 
 /** Saves a change as the next version of the package and returns it. */
 packageRoutes.put("/:key", async (c) => {

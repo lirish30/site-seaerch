@@ -1,5 +1,6 @@
 import { formatPrice } from "../../client/packagesView";
 import { PACKAGE_KEYS, type Package } from "../db/packages";
+import { saleOffers } from "./options";
 
 /** The 20-minute discovery call (Web Kit section 8). It is fixed: call prep tailors it and never replaces it. */
 export const DISCOVERY_STRUCTURE: { fromMin: number; toMin: number; title: string; detail: string }[] = [
@@ -29,7 +30,7 @@ export const DISCOVERY_QUESTIONS: string[] = [
  */
 export const BASE_PUSHBACKS: { objection: string; answer: string }[] = [
   { objection: "That's more than I expected.",
-    answer: "That's fair. The Quick Fix on its own is {{quick_fix}} and fixes what's in the video. Care is optional ({{care}}). We can start there and you can decide on the rest later." },
+    answer: "That's fair. It's one plan, {{siteline_plan}}, with no contract and no setup fee. If it isn't worth it to you, you stop." },
   { objection: "Someone else will do it cheaper.",
     answer: "Probably. What you get here is one person who does the work, a flat price, and a video showing what changed. If someone else is a better fit, the video still helps them." },
   { objection: "You don't know my industry.",
@@ -46,12 +47,14 @@ const MERGE_FIELD = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
 /**
  * Replaces each `{{<package key>}}` with that package's price as the catalog shows it ("$797", "$129/mo"). A field that is not a package key, or whose
- * package the catalog does not hold, throws: a price is never guessed.
+ * package the catalog does not hold, or that is not on sale (active and public), throws: a price is never guessed.
  */
 export function mergePrices(text: string, catalog: Package[]): string {
+  const onSale = saleOffers(catalog);
   return text.replace(MERGE_FIELD, (_all, key: string) => {
     const pkg = (PACKAGE_KEYS as readonly string[]).includes(key) ? catalog.find((p) => p.key === key) : undefined;
     if (!pkg) throw new Error(`unknown price field {{${key}}}`);
+    if (!onSale.some((p) => p.key === key)) throw new Error(`{{${key}}} is not on sale`);
     return formatPrice(pkg);
   });
 }

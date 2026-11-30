@@ -1,5 +1,5 @@
 import { env, SELF } from "cloudflare:test";
-import { describe, it, expect, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import "../src/worker/queue/kinds";
 import { buildBundle } from "../src/worker/queue/bundle";
 import { CALL_RECAP_KIND, requestCallRecap } from "../src/worker/queue/callRecap";
@@ -17,6 +17,7 @@ import { optionTotals } from "../src/worker/sales/options";
 import { claimById } from "./fixtures/draftTask";
 import { NOTES, seedRecapDeal } from "./fixtures/deal";
 import { resetBookingTables } from "./fixtures/booking";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 let cookie = "";
 beforeAll(async () => {
@@ -49,7 +50,10 @@ async function queued(dealId: string) {
 }
 const split = (text: string) => { const i = text.indexOf("<untrusted_site_content>"); return { instructions: text.slice(0, i), untrusted: text.slice(i) }; };
 
+/** Set by the "plan mode" describe: its tests run on the migrated catalog, with only the Siteline plan on sale. */
+let planOnly = false;
 beforeEach(async () => {
+  if (!planOnly) await putLegacyCatalogOnSale(env.DB);
   await env.DB.prepare(`DELETE FROM meetings`).run();
   await resetBookingTables();
   await env.DB.batch(["claude_tasks", "agent_actions"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
@@ -228,7 +232,7 @@ describe("call.recap kind", () => {
     expect(stored.recommendedOptionId).toBe("b");
     // Prices come from the catalog snapshot: every package used, current version, nothing else.
     expect(stored.priceSnapshot.map((s) => s.key)).toEqual(["quick_fix", "care", "local_seo"]);
-    expect(stored.priceSnapshot.find((s) => s.key === "quick_fix")).toMatchObject({ version: 1, priceCents: 79700, name: "Quick Fix" });
+    expect(stored.priceSnapshot.find((s) => s.key === "quick_fix")).toMatchObject({ version: 3, priceCents: 79700, name: "Quick Fix" });
     expect(stored.priceSnapshot.find((s) => s.key === "care")).toMatchObject({ priceCents: 12900, kind: "monthly" });
     // Value of the recommended option: what is paid up front plus a year of what recurs.
     const catalog = await listCurrentPackages(env.DB);
@@ -644,5 +648,64 @@ describe("GET /api/deals/:id and the recording", () => {
     expect(body.hasRecording).toBe(true);
     const text = JSON.stringify(body);
     for (const leak of ["UNIQUE-TRANSCRIPT-ONE", "transcript", "meetings/", "UNIQUE-MEETILY-NOTES"]) expect(text, leak).not.toContain(leak);
+  });
+});
+
+describe("plan mode (one offer: the Siteline plan)", () => {
+  const STEPS = ["Fix the phone number and the call button first.", "Add the water heater page people ask about.", "Ask every happy customer for a review.", "Design a new site that matches the work."];
+  const planOption = (over: Record<string, unknown> = {}) => ({ id: "a", label: "Siteline plan", tagline: "The first months, one step at a time.", recommended: true, items: [{ key: "siteline_plan" }], ...over });
+  const planResult = (over: Record<string, unknown> = {}) => good({ options: [planOption()], roadmap: STEPS, ...over });
+
+  beforeAll(() => { planOnly = true; });
+  afterAll(() => { planOnly = false; });
+  // The legacy catalog an earlier test put on sale is taken off again, so only the migrated state is left.
+  beforeEach(async () => { await env.DB.prepare(`DELETE FROM packages WHERE created_at = '2026-11-29T00:00:01.000Z' AND key != 'siteline_plan'`).run(); });
+
+  it("the instructions offer the plan and a roadmap, not the old ladder", async () => {
+    const { deal } = await seedRecapDeal();
+    const bundle = await buildBundle(env, await queued(deal.id));
+    if ("stale" in bundle) throw new Error(bundle.stale);
+    const { instructions } = split(bundle.text);
+    expect(instructions).toContain("siteline_plan");
+    expect(instructions).toMatch(/roadmap/i);
+    expect(instructions).toContain("exactly one");
+    expect(instructions).not.toMatch(/exactly three/i);
+    // The result schema further down lists every package key; the packages Claude may choose from are the plan alone.
+    const offered = instructions.slice(instructions.indexOf("The packages (choose by key"), instructions.indexOf("The plan\n"));
+    expect(offered).toContain("- siteline_plan:");
+    expect(offered).not.toContain("quick_fix");
+  });
+
+  it("stores one recommended option, the roadmap and the value (a year of the founding price)", async () => {
+    const { deal } = await seedRecapDeal();
+    const task = await queued(deal.id);
+    expect(await completeTask(env, task.id, planResult())).toEqual({ ok: true });
+    const d = (await getDeal(env.DB, deal.id))!;
+    expect(d.options).toHaveLength(1);
+    expect(d.recommendedOptionId).toBe("a");
+    expect(d.roadmap).toEqual(STEPS);
+    expect(d.valueCents).toBe(12900 * 12);
+  });
+
+  it("fewer than three roadmap steps is refused with the reason", async () => {
+    const { deal } = await seedRecapDeal();
+    const task = await queued(deal.id);
+    expect(await completeTask(env, task.id, planResult({ roadmap: STEPS.slice(0, 2) }))).toEqual({ ok: false, error: expect.stringMatching(/3 to 6 roadmap steps/) });
+    expect((await getDeal(env.DB, deal.id))!.roadmap).toBeNull();
+  });
+
+  it("a price in a roadmap step is refused", async () => {
+    const { deal } = await seedRecapDeal();
+    const task = await queued(deal.id);
+    const r = await completeTask(env, task.id, planResult({ roadmap: [STEPS[0], "Start the plan for $129 a month.", STEPS[2]] }));
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/price/i) });
+    expect((await getDeal(env.DB, deal.id))!.recap).toBeNull();
+  });
+
+  it("three options are refused while the plan is the only offer", async () => {
+    const { deal } = await seedRecapDeal();
+    const task = await queued(deal.id);
+    const three = [planOption({ recommended: false }), planOption({ id: "b", label: "Same", recommended: true }), planOption({ id: "c", label: "Again" })];
+    expect(await completeTask(env, task.id, planResult({ options: three }))).toEqual({ ok: false, error: expect.stringMatching(/exactly one option/) });
   });
 });

@@ -8,7 +8,7 @@ const LINK = "https://go.hellositeline.test/o/" + "t".repeat(43);
 const ctx = { clientName: "Acme Roofing", contactName: "Pat Jones", lastClientActivityAt: "2026-11-02T17:00:00.000Z" };
 const onb = (over: Partial<Onboarding> = {}): Onboarding => ({
   id: "o1", businessId: "b", dealId: "d", documentId: "doc", kind: "build", test: false, token: "t", revokedAt: null, welcomeVideoUrl: null, welcomeSentAt: null,
-  questionnaireDueAt: null, questionnaireSubmittedAt: null, kickoffAt: null, lastClientActivityAt: null, closedAt: null, createdAt: "", updatedAt: "", ...over,
+  questionnaireDueAt: null, questionnaireSubmittedAt: null, kickoffAt: null, workStartsOn: null, lastClientActivityAt: null, closedAt: null, createdAt: "", updatedAt: "", ...over,
 });
 const count = (hay: string, needle: string) => hay.split(needle).length - 1;
 const fridayCtx = { ...ctx, waiting: ["Logo files", "Homepage text"], received: ["Brand colors and fonts"], questionnaireDone: false };
@@ -49,6 +49,27 @@ describe("welcome", () => {
     expect(renderWelcome(onb(), ctx, LINK, settings).body.trimEnd().endsWith("Thanks,\nLogan")).toBe(true);
     const signed = renderWelcome(onb(), ctx, LINK, { ...settings, signature: "Logan Irish\nSiteline" });
     expect(signed.body.trimEnd().endsWith("Thanks,")).toBe(true);
+  });
+});
+
+describe("welcome work-start line", () => {
+  const LINE = "Work starts on Tuesday, December 8, 2026. If you change your mind before then, tell me and I will refund your first month in full.";
+  it("a plan welcome names the day and the refund, once, and nothing but the link and that line is added", () => {
+    const plain = renderWelcome(onb(), ctx, LINK, settings);
+    const m = renderWelcome(onb({ workStartsOn: "2026-12-08" }), ctx, LINK, settings, { plan: true });
+    expect(m.body).toContain(LINE);
+    expect(count(m.body, "Work starts on")).toBe(1);
+    expect(m.body.replace(`${LINE}\n\n`, "")).toBe(plain.body);
+    expect(m.subject).toBe(plain.subject);
+    for (const w of ["deposit", "free", "unlimited"]) expect(m.body.toLowerCase()).not.toMatch(new RegExp(`\\b${w}\\b`));
+  });
+  it("a plan welcome with no date adds nothing", () => {
+    expect(renderWelcome(onb(), ctx, LINK, settings, { plan: true })).toEqual(renderWelcome(onb(), ctx, LINK, settings));
+  });
+  it("a non-plan welcome is unchanged even when a date is stored", () => {
+    const base = renderWelcome(onb(), ctx, LINK, settings);
+    expect(renderWelcome(onb({ workStartsOn: "2026-12-08" }), ctx, LINK, settings)).toEqual(base);
+    expect(renderWelcome(onb({ workStartsOn: "2026-12-08" }), ctx, LINK, settings, { plan: false })).toEqual(base);
   });
 });
 

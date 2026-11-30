@@ -17,6 +17,7 @@ import { OWNER_EMAIL, REVIEWED_CONFIG, clientSig, proposal, readyToSend, seedDea
 import { invoiceEvent } from "./fixtures/stripe";
 import { discardOrderInvoice } from "./fixtures/changeorders";
 import { resetProjectWork } from "./fixtures/projects";
+import { putLegacyCatalogOnSale } from "./fixtures/legacyCatalog";
 
 // Projects after the close, through the entry points the app really uses: the Stripe webhook, the owner's routes (tasks, timer, change orders, settings, approvals), the MCP tools
 // (propose_approval, next_claude_task, complete_claude_task), the client's change-order page and the daily cron, with the world replaced by fakes (Stripe, the mail transport,
@@ -37,6 +38,7 @@ let mail: Awaited<ReturnType<typeof readyToSend>>;
 let errors: ReturnType<typeof vi.spyOn>;
 let cookie = "";
 beforeEach(async () => {
+  await putLegacyCatalogOnSale(env.DB);
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });
   at(SENT);

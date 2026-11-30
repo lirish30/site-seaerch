@@ -1,3 +1,4 @@
+import { PLAN_KEY } from "../plan/terms";
 import { logActivityOnce } from "../db/activity";
 import { siteDomain } from "../db/businesses";
 import type { PackageKey } from "../db/packages";
@@ -5,7 +6,7 @@ import { adoptAsPrimary, createSite, listSites, refreshSeededSite, type HostingT
 import { BUILD_KEYS } from "../documents/schedule";
 import { normaliseSiteAddress } from "./address";
 
-const CARE_KEYS: PackageKey[] = ["care", "care_plus", "care_fallback"];
+const CARE_KEYS: PackageKey[] = ["care", "care_plus", "care_fallback", PLAN_KEY];
 
 /** Who hosts the site, from what was sold: the client's own hosting wins; a build or Care means Logan hosts it; anything else (a quick fix, SEO, hourly) says nothing. */
 export function hostingTierFor(keys: PackageKey[]): HostingTier {

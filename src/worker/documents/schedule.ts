@@ -1,4 +1,5 @@
 import type { PackageKey, PackageSnapshot } from "../db/packages";
+import { PLAN_KEY } from "../plan/terms";
 import { optionTotals, type Option } from "../sales/options";
 
 export interface Milestone { id: string; label: string; dueOn: "signing" | "design_approved" | "site_finished"; amountCents: number }
@@ -39,6 +40,8 @@ const RULES: Partial<Record<PackageKey, Rule>> = {
   local_seo: { start: "kickoff" },
   local_seo_growth: { start: "kickoff" },
   reviews_addon: { start: "kickoff" },
+  // The plan has no build, so it starts at signing with its first month prepaid.
+  [PLAN_KEY]: { start: "with_build" },
 };
 
 const DUE_ORDER: DueOn[] = ["signing", "design_approved", "site_finished"];

@@ -1,5 +1,6 @@
 import type { PackageKey } from "../db/packages";
 import { BUILD_KEYS } from "../documents/schedule";
+import { PLAN_KEY } from "../plan/terms";
 import type { ItemKind, NewItem, OnboardingKind } from "../db/onboardings";
 
 /** The questions and the things a client is asked to send, and the checks on what they type. Pure: no database, no clock. */
@@ -53,7 +54,7 @@ export interface ItemTemplate {
 const isBuild = (keys: PackageKey[]) => keys.some((k) => BUILD_KEYS.includes(k));
 const has = (k: PackageKey) => (keys: PackageKey[]) => keys.includes(k);
 /** Every package that is a job (a build, Care, a quick fix, SEO, reviews). Hourly work and the client-hosted surcharge alone are not: they come with no site of ours to get into. */
-const JOB_KEYS: PackageKey[] = [...BUILD_KEYS, "care", "care_plus", "care_fallback", "quick_fix", "local_seo", "local_seo_growth", "reviews_addon"];
+const JOB_KEYS: PackageKey[] = [...BUILD_KEYS, "care", "care_plus", "care_fallback", PLAN_KEY, "quick_fix", "local_seo", "local_seo_growth", "reviews_addon"];
 const isJob = (keys: PackageKey[]) => keys.some((k) => JOB_KEYS.includes(k));
 
 /** In the order they are asked. Phase 1 is what the design starts from; phase 2 is what fills it in. */

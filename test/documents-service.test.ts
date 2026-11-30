@@ -27,7 +27,7 @@ describe("draftProposal", () => {
       clientName: "Ace Plumbing", contactName: "Pat Jones", contactEmail: "pat@acme.test", providerName: "Logan Irish", providerBusiness: "Siteline",
       providerEmail: "logan@siteline.test", version: 1, preparedOn: NOW.toISOString(),
     });
-    expect(doc.content.packages.map((p) => [p.key, p.version])).toEqual([["starter_site", 1], ["care", 1]]);
+    expect(doc.content.packages.map((p) => [p.key, p.version])).toEqual([["starter_site", 2], ["care", 2]]);
     expect(doc.content.packages[0].includes.length).toBeGreaterThan(0);
     expect(doc.content.scopeNotes).toBe("A new site.");
     expect(doc.content.clauses.map((c) => c.id)).toContain("care_terms");
@@ -76,7 +76,7 @@ describe("draftProposal", () => {
     const changed = await savePackage(env.DB, "starter_site", { priceCents: 499700 });
     try {
       const doc = await draftProposal(env, s.dealId, { optionId: "b", edits: {} }, NOW);
-      expect(doc.content.packages[0]).toMatchObject({ key: "starter_site", version: 1, priceLine: "from $3,997" });
+      expect(doc.content.packages[0]).toMatchObject({ key: "starter_site", version: 2, priceLine: "from $3,997" });
       expect(doc.content.schedule.depositCents).toBe(199850);
     } finally { await env.DB.prepare(`DELETE FROM packages WHERE key = 'starter_site' AND version = ?`).bind(changed.version).run(); }
   });

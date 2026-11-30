@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arAging, bookedNotBilled, churn, freedomProgress, revenueByMonth } from "../src/worker/money/figures";
+import { arAging, bookedNotBilled, churn, clientsNeeded, freedomProgress, revenueByMonth } from "../src/worker/money/figures";
 import type { InvoiceRow } from "../src/worker/db/invoices";
 import type { Subscription } from "../src/worker/db/subscriptions";
 
@@ -268,5 +268,17 @@ describe("freedomProgress", () => {
 
   it("no MRR is 0 percent, not null", () => {
     expect(freedomProgress(0, 500_000)).toEqual({ targetCents: 500_000, mrrCents: 0, pct: 0, gapCents: 500_000 });
+  });
+});
+
+describe("clientsNeeded", () => {
+  it("rounds the gap over the price up", () => {
+    expect(clientsNeeded(500_000, 12_900)).toBe(39);
+    expect(clientsNeeded(500_000, 19_900)).toBe(26);
+    expect(clientsNeeded(0, 12_900)).toBe(0);
+  });
+  it("is null without a price", () => {
+    expect(clientsNeeded(100, 0)).toBeNull();
+    expect(clientsNeeded(100, -5)).toBeNull();
   });
 });

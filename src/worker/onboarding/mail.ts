@@ -30,8 +30,8 @@ const DAY = 86_400_000;
 /** Client text as one clean line, without a second copy of the client link. */
 const line = (s: string, max: number, link: string) => cleanText(String(s ?? ""), 4 * max).split(link).join(" ").replace(/\s+/g, " ").trim().slice(0, max).trim();
 
-function longDay(ms: number, tz: string | undefined): string {
-  const fmt = (zone: string) => new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "long", day: "numeric", year: "numeric" }).format(new Date(ms));
+function longDay(ms: number, tz: string | undefined, weekday = false): string {
+  const fmt = (zone: string) => new Intl.DateTimeFormat("en-US", { timeZone: zone, ...(weekday ? { weekday: "long" as const } : {}), month: "long", day: "numeric", year: "numeric" }).format(new Date(ms));
   try { return fmt(tz || "UTC"); } catch { return fmt("UTC"); }
 }
 
@@ -49,8 +49,12 @@ function frame(s: Settings, link: string, c: { contactName?: string }, paragraph
   return [first ? `Hi ${first},` : "Hi,", ...paragraphs, ["Thanks,", sender].filter(Boolean).join("\n")].join("\n\n");
 }
 
-export function renderWelcome(o: Onboarding, c: { clientName: string; contactName: string }, link: string, s: Settings): OnboardingMail {
+export function renderWelcome(o: Onboarding, c: { clientName: string; contactName: string }, link: string, s: Settings, opts: { plan?: boolean } = {}): OnboardingMail {
   const biz = line(c.clientName, BUSINESS_MAX, link);
+  // A plan's first payment starts the work, so the welcome names the day and the way out. The day is a calendar date, so it is read as one (UTC), never shifted by a zone.
+  const start = opts.plan && o.workStartsOn && /^\d{4}-\d{2}-\d{2}$/.test(o.workStartsOn) ? Date.parse(`${o.workStartsOn}T12:00:00Z`) : NaN;
+  const workStarts = Number.isFinite(start)
+    ? [`Work starts on ${longDay(start, "UTC", true)}. If you change your mind before then, tell me and I will refund your first month in full.`] : [];
   const video = o.welcomeVideoUrl ? line(o.welcomeVideoUrl, URL_MAX, link) : "";
   const next = o.kind === "build"
     ? `Please fill in the questionnaire within ${QUESTIONNAIRE_DUE_DAYS} days. It is how I learn about your business, your customers and the look you want. After that, the same page lists the logo, photos and text I need, each with a date. Send what you have. Rough is fine.`
@@ -59,6 +63,7 @@ export function renderWelcome(o: Onboarding, c: { clientName: string; contactNam
     `Welcome${biz ? `, and thank you for choosing me for ${biz}` : ""}. Everything we need from you is on one page that saves as you go, so you can stop and come back whenever you like.`,
     ...(video ? [`I recorded a short hello for you first:\n${video}`] : []),
     `Your page:\n${link}`,
+    ...workStarts,
     next,
     NO_PASSWORDS,
     "Reply to this email if you have a question.",
