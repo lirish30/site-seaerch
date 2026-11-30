@@ -56,6 +56,17 @@ describe("prepForDisplay with a stored answer that names an old package", () => 
   });
 });
 
+describe("prepForDisplay when the plan itself is not on sale", () => {
+  it("omits answers it cannot price instead of throwing", async () => {
+    const catalog = (await listCurrentPackages(env.DB)).map((p) => (p.key === "siteline_plan" ? { ...p, active: false } : p));
+    const old: CallPrep = { ...prep, pushbacks: [{ objection: BASE_PUSHBACKS[0].objection, answer: "Quick Fix is {{quick_fix}}." }] };
+    let v!: ReturnType<typeof prepForDisplay>;
+    expect(() => { v = prepForDisplay(old, catalog); }).not.toThrow();
+    expect(v.pushbacks).toEqual([]);
+    expect(() => prepForDisplay(null, catalog)).not.toThrow();
+  });
+});
+
 describe("evidenceFor", () => {
   it("finds the evidence of the cited finding, or nothing", () => {
     const findings = [{ code: "no_https", evidence: "Not secure" }, { code: "no_cta", evidence: "" }];
