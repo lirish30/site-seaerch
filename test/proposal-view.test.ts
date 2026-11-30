@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { contactOf, depositLine, editsOf, formOf, isProposalDirty, proposalSteps, sendBlockers } from "../src/client/proposalView";
 import { DEFAULT_ASSUMPTIONS, DEFAULT_OUT_OF_SCOPE } from "../src/worker/documents/proposal";
 import type { Document } from "../src/worker/db/documents";
-import { proposal } from "./fixtures/documents";
+import { planProposal, proposal } from "./fixtures/documents";
+import { proposalDefaults } from "../src/worker/documents/proposal";
 
 const doc = (o: Partial<Document> = {}): Document => ({
   id: "d1", dealId: "deal", businessId: "biz", version: 1, status: "draft", test: false, optionId: "b", content: proposal(), contentSha256: null, token: null,
@@ -108,5 +109,17 @@ describe("depositLine", () => {
     expect(depositLine(doc({ status: "signed", content }), null)!.text).toBe("Deposit $1,549.99: not created");
     expect(depositLine(signed, { status: "open", mismatch: "amount paid 100 is not the 199850 invoiced" })!.text)
       .toBe("Deposit $1,998.50: open. Stripe reported a payment that did not match: amount paid 100 is not the 199850 invoiced.");
+  });
+});
+
+describe("a plan proposal in the owner's view", () => {
+  const withExtras = { ...planProposal(), assumptions: [...proposalDefaults(true).assumptions, "Mine."], outOfScope: [...proposalDefaults(true).outOfScope, "Theirs."] };
+  it("reads its extras by skipping the plan defaults", () => {
+    expect(formOf(doc({ content: withExtras }), { recommendedOptionId: "a", contact: null })).toMatchObject({ extraAssumptions: "Mine.", extraOutOfScope: "Theirs." });
+  });
+  it("the money line and the last step say first month, never deposit", () => {
+    const signed = doc({ status: "signed", content: withExtras, paidAt: null });
+    expect(depositLine(signed, null)?.text).toBe("First month $129: not created");
+    expect(proposalSteps(signed, 0, true).at(-1)?.label).toBe("First month paid");
   });
 });

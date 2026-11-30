@@ -64,7 +64,7 @@ function phases(c: ProposalContent): string {
 <table class="grid"><thead><tr><th>Payment</th><th>Due</th><th class="num">Amount</th></tr></thead><tbody>${s.milestones.map((m) =>
     `<tr><td>${esc(m.label)}</td><td>${DUE[m.dueOn]}</td><td class="num">${esc(dollars(m.amountCents))}</td></tr>`).join("")}${s.recurring.map((r) =>
     `<tr><td>${esc(r.name)}</td><td colspan="2">${recurringLine(r)}</td></tr>`).join("")}</tbody>
-<tfoot><tr><th colspan="2">Deposit due at signing</th><td class="num">${esc(dollars(s.depositCents))}</td></tr></tfoot></table></section>`;
+<tfoot><tr><th colspan="2">${c.plan ? "First month, due at signing" : "Deposit due at signing"}</th><td class="num">${esc(dollars(s.depositCents))}</td></tr></tfoot></table></section>`;
 }
 
 function clauses(c: ProposalContent): string {

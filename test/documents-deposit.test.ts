@@ -11,7 +11,7 @@ import { setPdfRendererForTests } from "../src/worker/documents/signed";
 import type { ProposalContent } from "../src/worker/documents/proposal";
 import { setMailDeps } from "../src/worker/mail/deps";
 import { KEY, stripeApi, stripeError, stripeJson } from "./fixtures/stripe";
-import { clientSig, proposal, readyToSend, seedDeal, sendDraft, stubPdfRenderer } from "./fixtures/documents";
+import { clientSig, planProposal, proposal, readyToSend, seedDeal, sendDraft, stubPdfRenderer } from "./fixtures/documents";
 
 const FAR = "2099-01-01T00:00:00.000Z";
 const SIGNED_AT = "2026-12-02T09:00:00.000Z";
@@ -69,6 +69,23 @@ describe("the deposit invoice at signing", () => {
     expect(row).toMatchObject({ businessId: s.businessId, dealId: s.dealId, documentId: s.doc.id, kind: "deposit", amountCents: 199850, status: "open", stripeCustomerId: expect.stringMatching(/^cus_/) });
     expect(r.ok && r.page).toMatchObject({ state: "signed", payment: { state: "open", amountCents: 199850, url: row.hostedUrl } });
     expect(row.hostedUrl).toBe(HOSTED(row.stripeInvoiceId!));
+  });
+
+  it("a plan document's invoice says first month, never deposit (the kind stays deposit, it is internal)", async () => {
+    const mail = await readyToSend();
+    void mail;
+    const api = stripeApi();
+    setStripeFetchForTests(api.f);
+    const s = await seed({ content: planProposal() });
+    expect((await ensureDepositInvoice(E_TEST, s.doc.id)).state).toBe("open");
+    const item = api.creates().find((c) => c.form.get("amount"))!;
+    expect(item.form.get("amount")).toBe("12900");
+    expect(item.form.get("description")).toBe("Ace Plumbing — first month (SL-ABCDEF v1)");
+    const row = (await getInvoiceForDocument(env.DB, s.doc.id))!;
+    expect(row.kind).toBe("deposit");
+    expect(row.description).toBe("First month of the Siteline plan");
+    expect(row.lines.map((l) => l.description)).toEqual(["First month of the Siteline plan"]);
+    expect([row.description, ...row.lines.map((l) => l.description)].join(" ")).not.toMatch(/deposit/i);
   });
 
   it("a retried afterSign does not create a second invoice or a second customer", async () => {

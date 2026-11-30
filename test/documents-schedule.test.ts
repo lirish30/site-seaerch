@@ -17,12 +17,21 @@ const SNAP: PackageSnapshot[] = [
   S("local_seo_growth", "Local SEO Growth", "monthly", 149700),
   S("reviews_addon", "Reviews add-on", "monthly", 9900),
   S("hourly", "Hourly", "hourly", 12500),
+  S("siteline_plan", "Siteline plan", "monthly", 12900),
 ];
 const opt = (items: Option["items"]): Option => ({ id: "b", label: "L", tagline: "t", items, recommended: true });
 const sched = (items: Option["items"]) => paymentSchedule(opt(items), SNAP);
 const amounts = (items: Option["items"]) => sched(items).milestones.map((m) => [m.dueOn, m.amountCents]);
 
 describe("payment schedule", () => {
+  it("the Siteline plan has no build: its first month is prepaid at signing and is the whole amount due", () => {
+    expect(sched([{ key: "siteline_plan" }])).toEqual({
+      milestones: [],
+      recurring: [{ key: "siteline_plan", name: "Siteline plan", monthlyCents: 12900, startsOn: "signing", termMonths: null, firstMonthPrepaid: true }],
+      depositCents: 12900,
+    });
+  });
+
   it("quick fix is 100% at signing", () => {
     const s = sched([{ key: "quick_fix" }]);
     expect(s.milestones).toEqual([{ id: "signing", label: "Deposit at signing", dueOn: "signing", amountCents: 79700 }]);

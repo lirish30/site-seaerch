@@ -9,7 +9,8 @@ import { contactOf, depositLine, editsOf, proposalSteps, sendBlockers, type Prop
 import type { Deal } from "../../worker/db/deals";
 import type { Document } from "../../worker/db/documents";
 import type { InvoiceRow } from "../../worker/db/invoices";
-import { DEFAULT_ASSUMPTIONS, DEFAULT_OUT_OF_SCOPE } from "../../worker/documents/proposal";
+import { PLAN_KEY } from "../../worker/plan/terms";
+import { proposalDefaults } from "../../worker/documents/proposal";
 
 /** What the server says about a deal's proposal (`GET /api/deals/:id/proposal`). */
 export interface ProposalData {
@@ -135,6 +136,9 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
   const { current } = data;
   const closed = deal.stage === "won" || deal.stage === "lost";
   const option = deal.options.find((o) => o.id === form.optionId);
+  // A Siteline plan option: no Care section, no declined toggle, and the roadmap shown read-only (it is edited on the Recap tab).
+  const isPlan = option?.items.length === 1 && option.items[0].key === PLAN_KEY;
+  const base = proposalDefaults(isPlan);
   const optionHasCare = !!option?.items.some((i) => CARE_KEYS.includes(i.key));
   const editable = (!current || current.status === "draft") && !closed;
   const set = (patch: Partial<ProposalForm>) => { setForm({ ...form, ...patch }); pa.clear(); };
@@ -207,14 +211,14 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
 
           <section className="slx-doc-sec">
             <div className="slx-sec-head"><span className="slx-num">{++n}</span><h3>Not included</h3>{editBtn("out")}</div>
-            <ul className="slx-crosses">{[...DEFAULT_OUT_OF_SCOPE, ...lines(form.extraOutOfScope)].map((x, i) => <li key={i}><Icon name="x" size={14} />{x}</li>)}</ul>
+            <ul className="slx-crosses">{[...base.outOfScope, ...lines(form.extraOutOfScope)].map((x, i) => <li key={i}><Icon name="x" size={14} />{x}</li>)}</ul>
             {editing === "out" && <label className="slx-field"><span>Your own exclusions, one per line (up to 20). The standard ones above always stay.</span>
               <textarea rows={3} value={form.extraOutOfScope} onChange={(e) => set({ extraOutOfScope: e.target.value })} autoFocus /></label>}
           </section>
 
           <section className="slx-doc-sec">
             <div className="slx-sec-head"><span className="slx-num">{++n}</span><h3>What we assume</h3>{editBtn("assume")}</div>
-            <ul className="slx-dots">{[...DEFAULT_ASSUMPTIONS, ...lines(form.extraAssumptions)].map((x, i) => <li key={i}>{x}</li>)}</ul>
+            <ul className="slx-dots">{[...base.assumptions, ...lines(form.extraAssumptions)].map((x, i) => <li key={i}>{x}</li>)}</ul>
             {editing === "assume" && <label className="slx-field"><span>Your own assumptions, one per line (up to 20). The standard ones above always stay.</span>
               <textarea rows={3} value={form.extraAssumptions} onChange={(e) => set({ extraAssumptions: e.target.value })} autoFocus /></label>}
           </section>
@@ -242,7 +246,17 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
             ) : <p className="slx-hint">The phases and the payment schedule are worked out from the option when you save the draft.</p>}
           </section>
 
-          {(carePkg || form.careDeclined) && (
+          {isPlan && (
+            <section className="slx-doc-sec">
+              <div className="slx-sec-head"><span className="slx-num">{++n}</span><h3>Roadmap</h3></div>
+              {deal.roadmap && deal.roadmap.length > 0
+                ? <ol className="slx-dots">{deal.roadmap.map((step, i) => <li key={i}>{step}</li>)}</ol>
+                : <p className="slx-hint">No roadmap yet. The proposal shows it, so add it on the Recap tab.</p>}
+              <p className="slx-hint">Edit it on the Recap tab.</p>
+            </section>
+          )}
+
+          {!isPlan && (carePkg || form.careDeclined) && (
             <section className="slx-doc-sec">
               <div className="slx-sec-head"><span className="slx-num">{++n}</span><h3>Care plan</h3></div>
               {carePkg ? (
@@ -278,10 +292,10 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
                   </label>
                 );
               })}
-              <label className={`slx-opt toggle${!editable || optionHasCare ? " off" : ""}`}>
+              {!isPlan && <label className={`slx-opt toggle${!editable || optionHasCare ? " off" : ""}`}>
                 <span className="slx-opt-text"><b>Client declined Care</b><small>{optionHasCare ? "This option includes Care, so it can’t be declined." : "Only when the option builds a site, has no Care, and they said no."}</small></span>
                 <span className="switch"><input type="checkbox" checked={form.careDeclined} disabled={!editable || optionHasCare} onChange={(e) => set({ careDeclined: e.target.checked })} /><i /></span>
-              </label>
+              </label>}
             </div>
             <dl className="slx-totals">
               {saved ? (
@@ -317,10 +331,10 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
           </Card>
 
           <Card icon="send" title="How it gets sent">
-            <p>A private link{host ? ` on ${host}` : ""}. {firstName} reads it, types their name to sign, and pays the deposit on the same page. You approve the send on Home first: that approval countersigns it as you. You get the signed PDF with an audit page.</p>
+            <p>A private link{host ? ` on ${host}` : ""}. {firstName} reads it, types their name to sign, and pays the {isPlan ? "first month" : "deposit"} on the same page. You approve the send on Home first: that approval countersigns it as you. You get the signed PDF with an audit page.</p>
             {current && (
               <ol className="slx-life">
-                {proposalSteps(current, data.views).map((s) => (
+                {proposalSteps(current, data.views, !!current.content.plan).map((s) => (
                   <li key={s.label} className={s.done ? "done" : ""}>
                     <span className="slx-step-mark" aria-hidden="true">{s.done && <Icon name="check" size={12} />}</span>
                     <span>{s.label}</span>{s.at && <time>{when(s.at)}</time>}
@@ -359,7 +373,7 @@ export default function ProposalTab({ deal, catalog, data, form, setForm, dirty,
                   <span className="slx-version-n">v{d.version}</span>
                   <span className="slx-pick-text">
                     <b>Option {d.optionId.toUpperCase()}{d.test ? " (test)" : ""}</b>
-                    <small>{proposalSteps(d).filter((s) => s.done && s.label !== "Drafted").map((s) => `${s.label}${s.at ? ` ${when(s.at)}` : ""}`).join(" · ") || `Drafted ${when(d.createdAt)}`}</small>
+                    <small>{proposalSteps(d, 0, !!d.content.plan).filter((s) => s.done && s.label !== "Drafted").map((s) => `${s.label}${s.at ? ` ${when(s.at)}` : ""}`).join(" · ") || `Drafted ${when(d.createdAt)}`}</small>
                   </span>
                   <Chip tone={DOC_TONE[d.status]} dot>{DOC_STATUS[d.status]}</Chip>
                 </div>

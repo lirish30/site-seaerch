@@ -50,7 +50,8 @@ function Skeleton() {
  * Where the deposit stands after signing. The server decides the state; the link is only shown when it is https. When the payment page could not be made,
  * the button asks the server for it again (the same call the owner's retry makes) and shows whatever it answers.
  */
-function Payment({ payment, token, onChange }: { payment: PublicPayment; token: string; onChange: (p: PublicPayment) => void }) {
+function Payment({ payment, token, onChange, plan }: { payment: PublicPayment; token: string; onChange: (p: PublicPayment) => void; plan: boolean }) {
+  const noun = plan ? "first month" : "deposit";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function again() {
@@ -68,14 +69,14 @@ function Payment({ payment, token, onChange }: { payment: PublicPayment; token: 
 
   if (payment.state === "none") return null;
   if (payment.state === "paid") return (
-    <section className="slx-pp-paid" aria-label="Deposit">
+    <section className="slx-pp-paid" aria-label={plan ? "First month" : "Deposit"}>
       <span className="slx-pp-tile ok" aria-hidden="true"><Icon name="check" size={18} /></span>
-      <div><b>Deposit received: {dollars(payment.amountCents)}</b><p>Thank you. We will be in touch about the next step.</p></div>
+      <div><b>{plan ? "First month received" : "Deposit received"}: {dollars(payment.amountCents)}</b><p>Thank you. We will be in touch about the next step.</p></div>
     </section>
   );
   if (payment.state === "unavailable") {
     return (
-      <section className="slx-pp-step" aria-label="Deposit">
+      <section className="slx-pp-step" aria-label={plan ? "First month" : "Deposit"}>
         <p>We couldn't open the payment page. Try again.</p>
         {error && <p className="slx-pp-error" role="alert">{error}</p>}
         <button type="button" className="btn primary slx-pp-go" disabled={busy} onClick={() => void again()}>{busy ? "Opening…" : "Try again"}</button>
@@ -84,10 +85,10 @@ function Payment({ payment, token, onChange }: { payment: PublicPayment; token: 
   }
   const url = safeHttpsUrl(payment.url);
   return (
-    <section className="slx-pp-step" aria-label="Deposit">
+    <section className="slx-pp-step" aria-label={plan ? "First month" : "Deposit"}>
       {url
-        ? <a className="btn primary slx-pp-go" href={url} target="_blank" rel="noopener noreferrer"><Icon name="card" size={16} />Pay the {dollars(payment.amountCents)} deposit</a>
-        : <p>Deposit due: {dollars(payment.amountCents)}. We will email you the payment link.</p>}
+        ? <a className="btn primary slx-pp-go" href={url} target="_blank" rel="noopener noreferrer"><Icon name="card" size={16} />Pay the {dollars(payment.amountCents)} {noun}</a>
+        : <p>{plan ? "First month due" : "Deposit due"}: {dollars(payment.amountCents)}. We will email you the payment link.</p>}
       <p className="slx-pp-fine">The payment page opens in a new tab. Pay by card or bank account (ACH); a bank transfer can take a few days to clear.</p>
     </section>
   );
@@ -208,7 +209,7 @@ function OpenPage({ page, token, sum, setPage, sign, form }: {
             <h1>{sum?.packages.length ? sum.packages.map((p) => p.name).join(" and ") : "Your proposal"}</h1>
             <p className="slx-pp-lede">
               {signed ? `Thanks${sum?.contactName ? `, ${firstName(sum.contactName)}` : ""}. You signed this proposal${signedOn ? ` on ${signedOn}` : ""}. Everything you agreed to is below.`
-                : `Hi ${firstName(sum?.contactName ?? null)}, here is what we agreed. Read it through, then sign and pay the deposit${depositText ? ` of ${depositText}` : ""} to get started.`}
+                : `Hi ${firstName(sum?.contactName ?? null)}, here is what we agreed. Read it through, then sign and pay the ${sum?.plan ? "first month" : "deposit"}${depositText ? ` of ${depositText}` : ""} to get started.`}
             </p>
             {sum && sum.packages.length > 0 && (
               <p className="slx-pp-chips">{sum.packages.map((p, i) => <span key={p.name} className={`ds-chip ${i === 0 ? "signal" : "neutral"}`}>{p.name}{p.price ? ` · ${p.price}` : ""}</span>)}</p>
@@ -256,12 +257,12 @@ function OpenPage({ page, token, sum, setPage, sign, form }: {
               <h2>You signed this proposal</h2>
               <p className="slx-pp-sub">{page.signed ? `Signed by ${page.signed.name}${signedOn ? ` on ${signedOn}` : ""}.` : "Signed."}</p>
               <a className="btn slx-pp-go" href={`/api/public/p/${token}/pdf`} download><Icon name="file-text" size={16} />Download the signed PDF</a>
-              <p className="slx-pp-label">Pay the deposit</p>
-              <Payment payment={page.payment} token={token} onChange={(payment) => setPage({ ...page, payment })} />
+              <p className="slx-pp-label">Pay the {sum?.plan ? "first month" : "deposit"}</p>
+              <Payment plan={!!sum?.plan} payment={page.payment} token={token} onChange={(payment) => setPage({ ...page, payment })} />
             </>
           ) : (
             <form onSubmit={sign}>
-              <h2>Sign and pay the deposit</h2>
+              <h2>Sign and pay the {sum?.plan ? "first month" : "deposit"}</h2>
               <p className="slx-pp-sub">Two steps, one page.</p>
               {(build || depositText) && (
                 <dl className="slx-pp-sum">
@@ -285,7 +286,7 @@ function OpenPage({ page, token, sum, setPage, sign, form }: {
               <button type="submit" className="btn primary slx-pp-go" disabled={!!form.reason || form.busy}><Icon name="check" size={16} />{form.busy ? "Signing…" : "Sign the proposal"}</button>
               {form.reason && <p className="slx-pp-fine">{form.reason}</p>}
               <p className="slx-pp-label">2 · Pay</p>
-              <p className="slx-pp-sub">Once you have signed, the button to pay {depositText ? `the ${depositText} deposit` : "the deposit"} appears here. You pay by card or bank account (ACH) on Stripe’s secure page.</p>
+              <p className="slx-pp-sub">Once you have signed, the button to pay {depositText ? `the ${depositText} ${sum?.plan ? "first month" : "deposit"}` : sum?.plan ? "the first month" : "the deposit"} appears here. You pay by card or bank account (ACH) on Stripe’s secure page.</p>
               <p className="slx-pp-fine">Payments are handled by Stripe. We keep your typed signature, the time and your IP address as a record of signing. A signed PDF is emailed to you.</p>
             </form>
           )}

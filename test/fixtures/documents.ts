@@ -12,7 +12,11 @@ import { sha256Hex, canonicalJson } from "../../src/worker/documents/hash";
 import { setPdfRendererForTests } from "../../src/worker/documents/signed";
 import { newClientToken } from "../../src/worker/documents/token";
 import { markSent, type SignatureRecord } from "../../src/worker/db/documents";
-import type { ProposalContent } from "../../src/worker/documents/proposal";
+import { DEFAULT_DOCUMENTS_CONFIG } from "../../src/worker/documents/config";
+import { buildProposal, type ProposalContent } from "../../src/worker/documents/proposal";
+import { PLAN_KEY } from "../../src/worker/plan/terms";
+import { snapshotOf, type Package } from "../../src/worker/db/packages";
+import type { Deal } from "../../src/worker/db/deals";
 import { seedBusiness } from "./cro";
 import { NOTES } from "./deal";
 import { insertTestAudit } from "./video";
@@ -26,6 +30,30 @@ export const proposal = (o: { version?: number; optionId?: "a" | "b" | "c"; scop
   optionId: o.optionId ?? "b", packages: [], scopeNotes: o.scopeNotes ?? "", assumptions: [], outOfScope: [], phases: [],
   schedule: { milestones: [], recurring: [], depositCents: 199850 }, careDeclined: false, clauses: [], clauseLibraryVersion: 1,
 });
+
+/** The Siteline plan's catalog row as a proposal is built from it. */
+export const PLAN_ROW: Package = {
+  id: "pkg_siteline_plan_1", key: PLAN_KEY, version: 1, name: "Siteline plan", kind: "monthly", priceCents: 12900, setupCents: 0, termMonths: null, altPriceCents: null, fromPrice: false,
+  summary: "", includes: ["One roadmap step each month", "Hosting, updates and backups"], wordpressOnly: false, publicOffer: true, active: true, founding: true, createdAt: "2026-11-29T00:00:00.000Z",
+};
+export const PLAN_ROADMAP = ["Fix the broken contact form", "Rewrite the homepage", "Add the service pages"];
+
+/** A plan proposal built the way the app builds one (a plan deal with a roadmap), so tests read real plan content. */
+export function planProposal(o: { founding?: boolean; roadmap?: string[] | null } = {}): ProposalContent {
+  const row = { ...PLAN_ROW, founding: o.founding ?? true };
+  const deal = {
+    id: "abcdef12-0000-4000-8000-000000000000", businessId: "biz1", stage: "recommended", source: "manual", skipCall: false, recommendedOptionId: "a", valueCents: null, notes: null,
+    callPrep: null, recap: null, deckFrozenAt: null, lostReason: null, createdAt: "2026-11-18T00:00:00.000Z", updatedAt: "2026-11-18T00:00:00.000Z", closedAt: null,
+    options: [{ id: "a", label: "Siteline plan", tagline: "t", items: [{ key: PLAN_KEY }], recommended: true }], priceSnapshot: [snapshotOf(row)],
+    roadmap: o.roadmap === undefined ? PLAN_ROADMAP : o.roadmap,
+  } as Deal;
+  return buildProposal({
+    deal, optionId: "a", client: { name: "Ace Plumbing", contactName: "Pat Jones", contactEmail: "pat@ace.test" },
+    settings: { your_name: "Pat Provider", business_name: "Siteline", contact_email: "hello@siteline.test" },
+    packages: [row], catalogHourly: { hourlyCents: 12500, hourlyCareCents: null }, edits: {}, config: DEFAULT_DOCUMENTS_CONFIG,
+    platform: "wordpress", now: new Date("2026-12-01T17:00:00.000Z"), version: 1,
+  });
+}
 
 /** A lead with its open deal: documents hang off the deal. */
 export async function seedDeal() {

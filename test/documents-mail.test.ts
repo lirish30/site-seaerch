@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Settings } from "../src/worker/types";
 import { clientLink, renderProposalMail } from "../src/worker/documents/mail";
 import { composeOutbound } from "../src/worker/mail/send";
-import { proposal } from "./fixtures/documents";
+import { planProposal, proposal } from "./fixtures/documents";
 
 const settings = { your_name: "Logan Irish", signature: "", signature_json: "", physical_address: "", opt_out_line: "" } as Settings;
 const TOKEN = "t".repeat(43), BASE = "https://clients.hellositeline.test";
@@ -68,5 +68,16 @@ describe("clientLink", () => {
   });
   it("builds /p/<token> on the base, ignoring a trailing slash", () => {
     expect(clientLink(`${BASE}/`, TOKEN)).toBe(`${BASE}/p/${TOKEN}`);
+  });
+});
+
+describe("renderProposalMail for the Siteline plan", () => {
+  it("says the first month starts the work, and never says deposit", () => {
+    const c = planProposal();
+    const m = renderProposalMail({ ...c, header: { ...c.header, sentOn: "2026-12-01T17:00:00.000Z", expiresOn: "2026-12-31T17:00:00.000Z" } }, clientLink(BASE, TOKEN)!, settings);
+    expect(m.body).toContain("Your first month is $129. You pay it after you sign, and it starts the work.");
+    expect(m.body).not.toMatch(/deposit|kill fee|change order|revision round|24 months/i);
+    expect(m.subject).not.toMatch(/deposit/i);
+    expect(m.body.match(/\$[\d,]+(\.\d+)?/g)).toEqual(["$129"]);
   });
 });
