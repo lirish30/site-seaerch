@@ -2,6 +2,7 @@ import { shortId } from "../changeorders/service";
 import { activityStmt } from "../db/activity";
 import { expireDue } from "../db/changeOrders";
 import { isOnHold } from "../db/holds";
+import { nextRoadmapStep } from "../db/roadmap";
 import { getProject, listCadences, projectIsLive } from "../db/projects";
 import { getSettings } from "../db/settings";
 import { getTemplate } from "../db/sops";
@@ -27,11 +28,11 @@ const descriptionOf = (t: SopTemplate): string =>
   cleanText(t.steps.filter((s) => s.doneWhen.trim()).map((s) => `${s.title}: ${s.doneWhen.trim()}`).join("\n"), 2000);
 
 /** The task for one period of a recurring template: its steps become the checklist, so a weekly update is one task to tick through, not a dozen. */
-function recurringTask(o: { projectId: string; businessId: string; template: SopTemplate; period: string; label: string; dueOn: string; position: number }): NewTask {
+function recurringTask(o: { projectId: string; businessId: string; template: SopTemplate; period: string; label: string; dueOn: string; position: number; title?: string }): NewTask {
   const { template } = o;
   return {
     projectId: o.projectId, businessId: o.businessId, isStep: false, stepKey: null, phaseKey: "recurring", phaseTitle: "Recurring", position: o.position,
-    title: cleanText(`${template.name}: ${o.label}`, 120), description: descriptionOf(template), owner: ownerOf(template), status: "todo", doneWhen: "", estMinutes: template.steps.reduce((n, s) => n + s.estMinutes, 0),
+    title: cleanText(o.title ?? `${template.name}: ${o.label}`, 120), description: descriptionOf(template), owner: ownerOf(template), status: "todo", doneWhen: "", estMinutes: template.steps.reduce((n, s) => n + s.estMinutes, 0),
     dueOn: o.dueOn, billable: false, skippable: false, requires: [], milestone: null, clientSummary: null, docTemplate: null, emailTemplate: null,
     checklist: template.steps.map((s) => ({ text: `${s.title} (${OWNER_LABEL[s.owner]})`, done: false })), changeOrderId: null, cadenceKey: template.key, periodKey: o.period, editRequest: false,
   };
@@ -60,6 +61,8 @@ export async function generateRecurring(env: Env, now: Date): Promise<number> {
       const row = recurringTask({
         projectId: project.id, businessId: project.businessId, template, period, label: periodLabel(template.cadence, period), dueOn: dueOnFor(template.cadence, template.cadenceDay, now, tz),
         position: tasks.reduce((m, t) => Math.max(m, t.position), -1) + 1,
+        // The plan's monthly task is named for the client's next roadmap step, so Logan sees the job, not the month.
+        ...(template.key === "PLAN-1" ? { title: `${template.name}: ${(await nextRoadmapStep(db, project.businessId)) ?? "add the next step to the roadmap"}` } : {}),
       });
       made += (await insertTasks(db, [row], { ignoreDuplicates: true })).length;
     } catch (e) {

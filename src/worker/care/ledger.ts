@@ -1,4 +1,6 @@
 import { CARE_KEYS, LIVE } from "../clients/record";
+import { TERMS } from "../documents/clauses";
+import { PLAN_KEY } from "../plan/terms";
 import type { Env } from "../env";
 import { localDay } from "../monitoring/rollup";
 
@@ -6,7 +8,9 @@ import { localDay } from "../monitoring/rollup";
 // a billable change order or any other billable time, the weekly Care updates (CARE-1) and a Care incident (CARE-5) are other work. A time entry belongs to the month it STARTED in, in the booking zone.
 
 /** The edit time each Care plan includes every month, in minutes. */
-export const EDIT_ALLOWANCE_MINUTES: Record<"care" | "care_plus" | "care_fallback", number> = { care: 60, care_plus: 180, care_fallback: 60 };
+export const EDIT_ALLOWANCE_MINUTES: Record<"care" | "care_plus" | "care_fallback" | typeof PLAN_KEY, number> = {
+  care: 60, care_plus: 180, care_fallback: 60, [PLAN_KEY]: TERMS.planEditMinutes,
+};
 /** The share of the allowance from which the owner is warned. */
 export const WARN_AT = 0.8;
 

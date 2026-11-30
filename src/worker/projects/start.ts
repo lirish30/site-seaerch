@@ -1,8 +1,9 @@
+import { PLAN_KEY, isPlanKeys } from "../plan/terms";
 import { logActivityOnce } from "../db/activity";
 import { getDocument, listForDeal, type Document } from "../db/documents";
 import { getOnboardingForDeal } from "../db/onboardings";
 import type { PackageKey } from "../db/packages";
-import { createProject, getProject, type Project, type ProjectKind } from "../db/projects";
+import { addCadence, createProject, getProject, type Project, type ProjectKind } from "../db/projects";
 import { ensureSeedSops, templatesForPackages } from "../db/sops";
 import { SEED_SOPS } from "../sop/seeds";
 import { listTasks } from "../db/tasks";
@@ -23,7 +24,9 @@ export class ProjectStartError extends Error {
   }
 }
 
-const CARE_KEYS: PackageKey[] = ["care", "care_plus", "care_fallback"];
+const CARE_KEYS: PackageKey[] = ["care", "care_plus", "care_fallback", PLAN_KEY];
+/** The plan's monthly roadmap-step template, attached to its Care project when it starts. */
+const PLAN_CADENCE = "PLAN-1";
 /** The Local SEO packages: SEO-0 starts for them, as its own project (never part of Care). */
 const SEO_KEYS: PackageKey[] = ["local_seo", "local_seo_growth"];
 /** Sold alongside a job, never a job of their own: a missing template for these is not worth a note. */
@@ -111,7 +114,10 @@ export async function startProjects(env: Env, doc: Document, o: { now?: Date } =
       if (care) out.push(care);
     }
   } else if (careTemplate) {
-    out.push(await begin(env, doc, careTemplate, { kind: "care_onboarding", careDeferred: false, now }));
+    const care = await begin(env, doc, careTemplate, { kind: "care_onboarding", careDeferred: false, now });
+    out.push(care);
+    // The plan's monthly roadmap step runs from month 1, not only once onboarding is finished.
+    if (isPlanKeys(keys)) await addCadence(env.DB, care.id, PLAN_CADENCE);
   }
   // Local SEO is its own job, never waiting on the build and never inside Care: SEO-0 starts now as a custom project, and its recurring work starts when it is done.
   if (seoTemplate) out.push(await begin(env, doc, seoTemplate, { kind: "custom", careDeferred: false, now }));

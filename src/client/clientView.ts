@@ -84,7 +84,7 @@ export function safeHref(url: string | null): string | null {
   }
 }
 
-const CARE_KEYS: readonly string[] = ["care", "care_plus", "care_fallback"];
+const CARE_KEYS: readonly string[] = ["care", "care_plus", "care_fallback", "siteline_plan"];
 
 /** True when a real Care subscription is late on a bill. The Care label still shows for such a client; this adds the "Payment late" badge. */
 export const carePastDue = (subs: { packageKey: string; status: string; test: boolean }[]): boolean =>

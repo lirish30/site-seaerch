@@ -1,3 +1,4 @@
+import { PLAN_KEY } from "../plan/terms";
 import { dayKey } from "../booking/slots";
 import { listActivity } from "../db/activity";
 import { getBusiness } from "../db/businesses";
@@ -25,8 +26,8 @@ import type { Activity, Business, Person } from "../types";
 
 /** A subscription is live (billing, or late on a bill) in these states. */
 export const LIVE = ["active", "past_due"] as const;
-export const CARE_KEYS = ["care", "care_plus", "care_fallback"] as const;
-const CARE_NAMES: Record<(typeof CARE_KEYS)[number], string> = { care: "Care", care_plus: "Care Plus", care_fallback: "Care" };
+export const CARE_KEYS = ["care", "care_plus", "care_fallback", PLAN_KEY] as const;
+const CARE_NAMES: Record<(typeof CARE_KEYS)[number], string> = { care: "Care", care_plus: "Care Plus", care_fallback: "Care", [PLAN_KEY]: "Siteline plan" };
 
 /**
  * A business with no real record of any kind (site, project or subscription) and at least one test one is a rehearsal. Test records never count in the client list, MRR or Today.
