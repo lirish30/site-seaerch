@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { capacityRows, clientsLine, hoursText } from "../capacityView";
 import {
-  capShare, chartScale, clientsToGoal, costPct, daysLate, fmtUsd, fmtUsd2, freedomLine, hoursLabel, monthLabel, monthTitle, targetCentsFrom, usdToCents,
+  capShare, chartScale, clientsToGoal, costPct, daysLate, fmtUsd, fmtUsd2, freedomLine, hoursLabel, monthLabel, monthTitle, planLine, targetCentsFrom, usdToCents,
 } from "../moneyView";
 import { serviceLabel } from "../spendView";
 import { Avatar, Banner, Card, Chip, Empty, Meter, PageHeader } from "../components/ds";
@@ -292,6 +292,7 @@ export default function Money() {
                 {more !== null ? `At today's mix, about ${more} more gets you to ${fmtUsd(f.targetCents)} a month.` : f.targetCents > 0 && f.gapCents === 0 ? "You are at or past your goal." : ""}
                 {cap && cap.carryOverMinutes > 0 ? ` ${hoursText(cap.carryOverMinutes)} h carried over from last week.` : ""}
               </p>
+              {planLine(d.plan) && <p className="mnx-small">{planLine(d.plan)}</p>}
             </Card>
 
             {!fresh && (

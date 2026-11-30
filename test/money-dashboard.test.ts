@@ -64,6 +64,10 @@ describe("moneyDashboard", () => {
     expect(JSON.parse(JSON.stringify(d))).toEqual(d);
   });
 
+  it("the plan figures: clients needed at the plan's price and founding spots left", async () => {
+    expect((await moneyDashboard(env, NOW)).plan).toEqual({ priceCents: 12900, clientsNeeded: 39, foundingSpotsLeft: 10 });
+  });
+
   it("a freedom target of 0 gives a null percentage", async () => {
     await saveSettings(env.DB, { money_config: JSON.stringify({ freedomMrrCents: 0 }) });
     expect((await moneyDashboard(env, NOW)).freedom).toEqual({ targetCents: 0, mrrCents: 0, pct: null, gapCents: 0 });

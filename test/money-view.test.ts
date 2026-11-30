@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agingRows, barWidths, costPct, daysLate, freedomLine, fmtUsd, hoursLabel, monthLabel, targetCentsFrom, usdToCents } from "../src/client/moneyView";
+import { agingRows, barWidths, costPct, daysLate, freedomLine, fmtUsd, hoursLabel, monthLabel, planLine, targetCentsFrom, usdToCents } from "../src/client/moneyView";
 
 describe("fmtUsd", () => {
   it("shows whole dollars without cents and others with two decimals", () => {
@@ -78,5 +78,21 @@ describe("the page's small helpers", () => {
     expect(hoursLabel(0)).toBe("0 h");
     expect(daysLate(1)).toBe("1 day late");
     expect(daysLate(12)).toBe("12 days late");
+  });
+});
+
+describe("planLine", () => {
+  it("names the clients still needed and the founding spots left", () => {
+    expect(planLine({ priceCents: 12_900, clientsNeeded: 39, foundingSpotsLeft: 10 })).toBe("39 more clients at $129 a month · 10 founding spots left");
+  });
+  it("leaves out the spots when none are left", () => {
+    expect(planLine({ priceCents: 19_900, clientsNeeded: 26, foundingSpotsLeft: 0 })).toBe("26 more clients at $199 a month");
+  });
+  it("uses singular words, and says nothing without a price", () => {
+    expect(planLine({ priceCents: 12_900, clientsNeeded: 1, foundingSpotsLeft: 1 })).toBe("1 more client at $129 a month · 1 founding spot left");
+    expect(planLine({ priceCents: null, clientsNeeded: null, foundingSpotsLeft: 3 })).toBe("");
+  });
+  it("says so when the goal is reached", () => {
+    expect(planLine({ priceCents: 12_900, clientsNeeded: 0, foundingSpotsLeft: 4 })).toBe("Goal reached · 4 founding spots left");
   });
 });

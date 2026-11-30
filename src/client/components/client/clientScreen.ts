@@ -7,12 +7,13 @@ import type { ClientRecord, ClientRow } from "../../../worker/clients/record";
 
 /** Pure helpers for the rebuilt Clients list and client record (Figma 63:4704, 63:5152). No DOM, no fetch, no clock of their own. */
 
-export type PlanKey = "care" | "care_plus" | "monthly" | "none";
-export const PLAN_LABEL: Record<PlanKey, string> = { care: "Care", care_plus: "Care Plus", monthly: "Monthly plan", none: "No plan" };
-const PLAN_TONE: Record<PlanKey, Tone> = { care: "neutral", care_plus: "info", monthly: "signal", none: "outline" };
+export type PlanKey = "care" | "care_plus" | "siteline" | "monthly" | "none";
+export const PLAN_LABEL: Record<PlanKey, string> = { care: "Care", care_plus: "Care Plus", siteline: "Siteline plan", monthly: "Monthly plan", none: "No plan" };
+const PLAN_TONE: Record<PlanKey, Tone> = { care: "neutral", care_plus: "info", siteline: "positive", monthly: "signal", none: "outline" };
 
 /** Which plan a list row is on, from what the list knows: the Care label ("Care Plus $249/mo"), else any monthly billing, else none. */
 export function planOf(r: Pick<ClientRow, "careLabel" | "mrrCents">): PlanKey {
+  if (r.careLabel?.startsWith("Siteline plan")) return "siteline";
   if (r.careLabel?.startsWith("Care Plus")) return "care_plus";
   if (r.careLabel) return "care";
   return r.mrrCents > 0 ? "monthly" : "none";
@@ -24,7 +25,7 @@ export const isPlanFilter = (s: string | null): s is PlanFilter => s === "all" |
 
 /** The plan segments with their counts; a plan nobody is on is left out (All always shows). */
 export function planOptions(rows: Pick<ClientRow, "careLabel" | "mrrCents">[]): { key: PlanFilter; label: string; count: number }[] {
-  const keys: PlanKey[] = ["care", "care_plus", "monthly", "none"];
+  const keys: PlanKey[] = ["care", "care_plus", "siteline", "monthly", "none"];
   return [{ key: "all" as PlanFilter, label: "All", count: rows.length }, ...keys.map((k) => ({ key: k as PlanFilter, label: PLAN_LABEL[k], count: rows.filter((r) => planOf(r) === k).length })).filter((o) => o.count > 0)];
 }
 export const filterByPlan = <T extends Pick<ClientRow, "careLabel" | "mrrCents">>(rows: T[], by: PlanFilter): T[] => (by === "all" ? rows : rows.filter((r) => planOf(r) === by));
