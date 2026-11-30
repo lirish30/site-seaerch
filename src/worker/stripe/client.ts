@@ -41,7 +41,7 @@ const TIMEOUT_MS = 15_000;
 
 const cap = (s: string, key: string): string => (key ? s.split(key).join("[key]") : s).slice(0, MAX_MESSAGE);
 
-async function call<T>(f: Fetch, key: string, method: "GET" | "POST", path: string, form?: Record<string, unknown>, idempotencyKey?: string): Promise<T> {
+async function call<T>(f: Fetch, key: string, method: "GET" | "POST" | "DELETE", path: string, form?: Record<string, unknown>, idempotencyKey?: string): Promise<T> {
   if (!stripeMode(key)) throw new StripeError("Stripe is not configured with a secret key", 0);
   const headers: Record<string, string> = { authorization: `Bearer ${key}` };
   let body: string | undefined;
@@ -222,6 +222,15 @@ export async function changeSubscriptionPrice(f: Fetch, key: string, o: { subscr
 /** Stops renewal at the end of the paid period; the client keeps what they paid for until then. */
 export async function cancelSubscriptionAtPeriodEnd(f: Fetch, key: string, id: string, idempotencyKey: string): Promise<void> {
   await call(f, key, "POST", `/v1/subscriptions/${encodeURIComponent(id)}`, { cancel_at_period_end: true }, idempotencyKey);
+}
+
+/**
+ * Ends a subscription now, not at the end of its period: nothing more is charged for it, and Stripe stops collecting its open invoices (its default on a cancel). No final invoice and no
+ * proration are asked for. Stripe takes no idempotency key on a DELETE; a repeat of an ended one is refused by Stripe, so the caller reads the subscription again on a failure.
+ */
+export async function cancelSubscriptionNow(f: Fetch, key: string, id: string): Promise<{ status: string }> {
+  const s = await call<SubscriptionObject>(f, key, "DELETE", `/v1/subscriptions/${encodeURIComponent(id)}`);
+  return { status: String(s.status ?? "") };
 }
 
 export async function retrieveInvoice(f: Fetch, key: string, invoiceId: string): Promise<{ id: string; status: string; amountDue: number; amountPaid: number; currency: string; hostedUrl: string | null }> {

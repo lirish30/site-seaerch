@@ -10,6 +10,7 @@ import { createOnboarding, setOwnerFields } from "../src/worker/db/onboardings";
 import { createProject } from "../src/worker/db/projects";
 import { getSubscription, insertPlanned, markSubscription } from "../src/worker/db/subscriptions";
 import { listTasks } from "../src/worker/db/tasks";
+import { insertMirroredInvoice, markInvoice } from "../src/worker/db/invoices";
 import { setStripeFetchForTests } from "../src/worker/documents/deposit";
 import type { ProposalContent } from "../src/worker/documents/proposal";
 import type { Env } from "../src/worker/env";
@@ -120,14 +121,69 @@ describe("before work starts", () => {
     expect((await exitTasks(s.project.id)).map((t) => t.title)).toEqual(["Refund the first month in Stripe"]);
   });
 
-  it("a plan already billing monthly is refused, and nothing is made", async () => {
-    const api = stripeApi(); setStripeFetchForTests(api.f);
+  it("card set up (active here, Stripe still in its trial until month 2): the refund path, and Stripe ends it now so month 2 is never charged", async () => {
+    const api = stripeApi({ subscription: () => ({ status: "trialing", current_period_end: PERIOD_END }) }); setStripeFetchForTests(api.f);
     const s = await planClient({ workStartsOn: "2027-01-05", status: "active" });
+    const c = await cancelPlan(E, s.businessId, at("2026-12-20"));
+    expect(c).toMatchObject({ beforeWorkStart: true, paidThroughOn: null, takedownOn: null });
+    const deletes = api.calls.filter((x) => x.method === "DELETE");
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].url).toBe(`https://api.stripe.com/v1/subscriptions/${s.sub.stripeSubscriptionId}`);
+    expect(subscriptionPosts(api)).toHaveLength(0); // not cancel_at_period_end: nothing is left to renew
+    expect((await getSubscription(env.DB, s.subscriptionId))!.status).toBe("cancelled");
+    expect((await exitTasks(s.project.id)).map((t) => t.title)).toEqual(["Refund the first month in Stripe"]);
+    expect(await notices(s.businessId)).toHaveLength(1);
+  });
+
+  it("month 2's charge failed (past due) and none has been paid: the refund path, ended now so Stripe stops retrying the charge", async () => {
+    const api = stripeApi({ subscription: () => ({ status: "past_due" }) }); setStripeFetchForTests(api.f);
+    const s = await planClient({ workStartsOn: "2027-01-05", status: "active" });
+    expect(await markSubscription(env.DB, s.subscriptionId, { status: "past_due" }, { from: ["active"] })).toBe(true);
+    const c = await cancelPlan(E, s.businessId, at("2026-12-20"));
+    expect(c.beforeWorkStart).toBe(true);
+    expect(api.calls.filter((x) => x.method === "DELETE")).toHaveLength(1);
+    expect((await getSubscription(env.DB, s.subscriptionId))!.status).toBe("cancelled");
+    expect((await exitTasks(s.project.id)).map((t) => t.title)).toEqual(["Refund the first month in Stripe"]);
+  });
+
+  it("Stripe already ended it before work started: closed here with no Stripe change, the refund path once", async () => {
+    const api = stripeApi({ subscription: () => ({ status: "canceled" }) }); setStripeFetchForTests(api.f);
+    const s = await planClient({ workStartsOn: "2027-01-05", status: "active" });
+    const c = await cancelPlan(E, s.businessId, at("2026-12-20"));
+    expect(c.beforeWorkStart).toBe(true);
+    expect(api.calls.filter((x) => x.method !== "GET")).toHaveLength(0);
+    expect((await getSubscription(env.DB, s.subscriptionId))!.status).toBe("cancelled");
+    expect(await cancelPlan(E, s.businessId, at("2026-12-21"))).toEqual(c);
+    expect(await exitTasks(s.project.id)).toHaveLength(1);
+    expect(await notices(s.businessId)).toHaveLength(1);
+  });
+
+  const refused = async (api: ReturnType<typeof stripeApi>, s: Awaited<ReturnType<typeof planClient>>, status: string) => {
     await expect(cancelPlan(E, s.businessId, at("2026-12-20"))).rejects.toThrow(new PlanCancelError("This plan is already billing monthly, so work has started."));
     expect(await rows(s.documentId)).toBe(0);
     expect(await exitTasks(s.project.id)).toHaveLength(0);
-    expect((await getSubscription(env.DB, s.subscriptionId))!.status).toBe("active");
-    expect(subscriptionPosts(api)).toHaveLength(0);
+    expect(await notices(s.businessId)).toHaveLength(0);
+    expect((await getSubscription(env.DB, s.subscriptionId))!.status).toBe(status);
+    expect(api.calls.filter((x) => x.method !== "GET")).toHaveLength(0);
+  };
+
+  it("Stripe shows it active (a monthly charge has gone through, even before its paid notice got here): refused, and nothing is made", async () => {
+    const api = stripeApi({ subscription: () => ({ status: "active" }) }); setStripeFetchForTests(api.f);
+    const s = await planClient({ workStartsOn: "2027-01-05", status: "active" });
+    await refused(api, s, "active");
+  });
+
+  it("a monthly charge paid on record (now past due on a later one): refused, and nothing is made", async () => {
+    const api = stripeApi({ subscription: () => ({ status: "past_due" }) }); setStripeFetchForTests(api.f);
+    const s = await planClient({ workStartsOn: "2027-01-05", status: "active" });
+    expect(await markSubscription(env.DB, s.subscriptionId, { status: "past_due" }, { from: ["active"] })).toBe(true);
+    const { invoice } = await insertMirroredInvoice(env.DB, {
+      businessId: s.businessId, dealId: s.dealId, documentId: s.documentId, projectId: s.project.id, subscriptionId: s.subscriptionId, kind: "subscription", ref: `stripe:in_${s.subscriptionId}`,
+      test: false, description: "Siteline plan: monthly", lines: [{ description: "Siteline plan: monthly", amountCents: 12900 }], stripeCustomerId: "cus_1", stripeInvoiceId: `in_${s.subscriptionId}`,
+      hostedUrl: null, dueOn: null, failedOn: null, now: "2026-12-10T18:00:00.000Z",
+    });
+    expect(await markInvoice(env.DB, invoice.id, { status: "paid", paidAt: "2026-12-10T18:00:00.000Z" })).toBe(true);
+    await refused(api, s, "past_due");
   });
 });
 

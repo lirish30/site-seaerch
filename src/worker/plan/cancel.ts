@@ -8,13 +8,14 @@ import { workStartsOnForDocument } from "../db/onboardings";
 import { claimPlanCancellation, getPlanCancellationForDocument, type PlanCancellation } from "../db/planCancellations";
 import { listProjects } from "../db/projects";
 import { getSettings } from "../db/settings";
+import { paidTotalForDocument } from "../db/invoices";
 import { getSubscription, listSubscriptions, markSubscription, type Subscription } from "../db/subscriptions";
 import { insertTasks, listTasks, type NewTask } from "../db/tasks";
 import { stripeFetch } from "../documents/deposit";
 import { TERMS } from "../documents/clauses";
 import type { Env } from "../env";
 import { zoneOf } from "../sop/cadence";
-import { StripeError, retrieveSubscription, stripeMode } from "../stripe/client";
+import { StripeError, cancelSubscriptionNow, retrieveSubscription, stripeMode } from "../stripe/client";
 import { PLAN_KEY } from "./terms";
 
 export type { PlanCancellation };
@@ -29,6 +30,7 @@ export class PlanCancelError extends Error {
 
 export const NO_PLAN = "This client has no Siteline plan to cancel.";
 const LIVE: readonly string[] = ["active", "past_due"];
+const BILLING = "This plan is already billing monthly, so work has started.";
 
 /** The client's newest Siteline plan subscription, whatever its status, or null. */
 export async function newestPlan(db: D1Database, businessId: string): Promise<Subscription | null> {
@@ -71,8 +73,32 @@ async function closeSubscription(env: Env, sub: Subscription, now: Date, o: { wa
 }
 
 /**
+ * Before the work starts the first month is refunded, so the plan must never charge again. A row that never went live closes with no Stripe call. A live one (the client set up their card,
+ * and Stripe holds the first charge until month 2) is refused once a monthly charge has been paid: a paid subscription invoice on record, or Stripe showing it `active`, which for a plan only
+ * follows a paid charge (until month 2 it is `trialing`). Otherwise Stripe ends it now rather than at the period end, which would leave a failed charge being retried, and the row is marked
+ * cancelled. Stripe already showing it canceled needs no change. A second caller that lost the race to the same end is fine.
+ */
+async function closeBeforeWork(env: Env, sub: Subscription, now: Date): Promise<void> {
+  const db = env.DB;
+  if (!LIVE.includes(sub.status)) { await closeSubscription(env, sub, now, { wantPeriodEnd: false }); return; }
+  if ((await paidTotalForDocument(db, sub.documentId, ["subscription"])) > 0) throw new PlanCancelError(BILLING);
+  if (!sub.stripeSubscriptionId) throw new PlanCancelError("This plan has no Stripe subscription to cancel.");
+  const key = stripeKey(env, sub), f = stripeFetch({}), id = sub.stripeSubscriptionId;
+  const status = (await retrieveSubscription(f, key, id)).status;
+  if (status === "active") throw new PlanCancelError(BILLING);
+  if (status !== "canceled") {
+    try { await cancelSubscriptionNow(f, key, id); }
+    catch (e) { if ((await retrieveSubscription(f, key, id)).status !== "canceled") throw e; } // another cancel got there first: the same end
+  }
+  if (!(await markSubscription(db, sub.id, { status: "cancelled", cancelledAt: now.toISOString() }, { from: ["active", "past_due"] })) && (await getSubscription(db, sub.id))?.status !== "cancelled") {
+    throw new PlanCancelError("This plan changed while it was being cancelled. Look at it again.");
+  }
+}
+
+/**
  * Cancels the client's Siteline plan, once. A document that already has a cancellation gets that row back, with nothing new made. Before the work-start date (or with no date set: work has
- * not started without one) the subscription is closed and a task to refund the first month is added; a plan already billing monthly is refused, since its work has started. After it, billing
+ * not started without one) the subscription is ended now (see `closeBeforeWork`) and a task to refund the first month is added; a plan whose monthly charge has been paid is refused, since its
+ * work has started. After it, billing
  * stops at the end of the paid month (Stripe's period end for a live plan, else a month on from the first payment), and an export task (today) and a takedown task (the offboarding days later)
  * are added. Either way the client notice is drafted for Logan's approval; nothing is mailed from here. The row is claimed with `INSERT OR IGNORE` on its document, so of two calls at once only
  * the one whose row went in makes the tasks and the approval; if those fail, the row and what was made are taken back so a retry makes them.
@@ -96,8 +122,7 @@ export async function cancelPlan(env: Env, businessId: string, now: Date): Promi
 
   let paidThroughOn: string | null = null, takedownOn: string | null = null;
   if (beforeWorkStart) {
-    if (LIVE.includes(sub.status)) throw new PlanCancelError("This plan is already billing monthly, so work has started.");
-    await closeSubscription(env, sub, now, { wantPeriodEnd: false });
+    await closeBeforeWork(env, sub, now);
   } else {
     const seen = await closeSubscription(env, sub, now, { wantPeriodEnd: true });
     if (seen?.periodEnd != null) paidThroughOn = calendarDateIn(new Date(seen.periodEnd * 1000), zone);
