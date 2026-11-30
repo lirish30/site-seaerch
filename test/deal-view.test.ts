@@ -46,7 +46,7 @@ describe("nextActions", () => {
 describe("optionSummary", () => {
   const pkg = (key: Package["key"], o: Partial<Package>): Package => ({
     id: key, key, version: 1, name: key === "quick_fix" ? "Quick Fix" : "Care", kind: "one_time", priceCents: 79700, setupCents: 0, termMonths: null, altPriceCents: null, fromPrice: false,
-    summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "", ...o,
+    summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "", ...o,
   });
   const catalog = [pkg("quick_fix", {}), pkg("care", { kind: "monthly", priceCents: 12900 })];
   const option: Option = { id: "b", label: "Fix it and keep it running", tagline: "t", items: [{ key: "quick_fix" }, { key: "care" }], recommended: true };
@@ -151,7 +151,7 @@ describe("priceDrift", () => {
   const snap = (key: Package["key"], name: string, kind: Package["kind"], priceCents: number, o: Partial<Package> = {}) =>
     ({ key, version: 1, name, kind, priceCents, setupCents: 0, termMonths: null, fromPrice: false, ...o });
   const pkg = (s: ReturnType<typeof snap>, o: Partial<Package> = {}): Package => ({
-    ...s, id: `pkg_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "", ...o,
+    ...s, id: `pkg_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "", ...o,
   });
   const frozen = [snap("quick_fix", "Quick Fix", "one_time", 79700), snap("care", "Care", "monthly", 12900), snap("local_seo", "Local SEO", "monthly", 79700, { setupCents: 75000, termMonths: 6 })];
 

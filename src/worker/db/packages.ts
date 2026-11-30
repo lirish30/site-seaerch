@@ -1,5 +1,7 @@
+import { STANDARD_PRICE_CENTS } from "../plan/terms";
+
 export const PACKAGE_KEYS = [
-  "quick_fix", "starter_site", "growth_site", "website_subscription", "care", "care_plus", "care_fallback",
+  "siteline_plan", "quick_fix", "starter_site", "growth_site", "website_subscription", "care", "care_plus", "care_fallback",
   "client_hosted_surcharge", "local_seo", "local_seo_growth", "reviews_addon", "hourly",
 ] as const;
 export type PackageKey = (typeof PACKAGE_KEYS)[number];
@@ -17,7 +19,10 @@ export interface Package {
   wordpressOnly: boolean;
   /** False for the Care fallback: never shown in an option. */
   publicOffer: boolean;
-  active: boolean; createdAt: string;
+  active: boolean;
+  /** True while the plan is at the founding price ($129). */
+  founding: boolean;
+  createdAt: string;
 }
 /** What a deal or proposal keeps of a package, so a later price change never alters it. */
 export type PackageSnapshot = Pick<Package, "key" | "version" | "name" | "kind" | "priceCents" | "setupCents" | "termMonths" | "fromPrice">;
@@ -28,14 +33,14 @@ export class PackageInputError extends Error {}
 interface Row {
   id: string; key: PackageKey; version: number; name: string; kind: PackageKind; price_cents: number; setup_cents: number;
   term_months: number | null; alt_price_cents: number | null; from_price: number; summary: string; includes: string;
-  wordpress_only: number; public_offer: number; active: number; created_at: string;
+  wordpress_only: number; public_offer: number; active: number; founding: number; created_at: string;
 }
 
 const includesOf = (s: string): string[] => { try { const v = JSON.parse(s); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const toPackage = (r: Row): Package => ({
   id: r.id, key: r.key, version: r.version, name: r.name, kind: r.kind, priceCents: r.price_cents, setupCents: r.setup_cents,
   termMonths: r.term_months, altPriceCents: r.alt_price_cents, fromPrice: !!r.from_price, summary: r.summary, includes: includesOf(r.includes),
-  wordpressOnly: !!r.wordpress_only, publicOffer: !!r.public_offer, active: !!r.active, createdAt: r.created_at,
+  wordpressOnly: !!r.wordpress_only, publicOffer: !!r.public_offer, active: !!r.active, founding: !!r.founding, createdAt: r.created_at,
 });
 
 export const snapshotOf = (p: Package): PackageSnapshot => ({
@@ -69,13 +74,30 @@ export async function savePackage(db: D1Database, key: PackageKey, patch: Packag
   if (patch.altPriceCents !== undefined && patch.altPriceCents !== null && !wholeCents(patch.altPriceCents)) throw new PackageInputError("alternate price must be a whole number of cents, zero or more");
   if (patch.termMonths !== undefined && patch.termMonths !== null && !(Number.isInteger(patch.termMonths) && patch.termMonths > 0)) throw new PackageInputError("term must be a whole number of months");
   if (patch.name !== undefined && !patch.name.trim()) throw new PackageInputError("name cannot be empty");
+  if (cur.founding && patch.priceCents !== undefined && patch.priceCents !== cur.priceCents) {
+    throw new PackageInputError("The founding price stays at $129. The $199 price is published by the approval raised when the 10th founding client signs.");
+  }
+  return insertNextVersion(db, cur, patch);
+}
+
+/** Inserts `cur` plus `patch` as the next version. The one INSERT both savePackage and publishStandardPrice share. */
+async function insertNextVersion(db: D1Database, cur: Package, patch: PackagePatch & { founding?: boolean }): Promise<Package> {
+  const key = cur.key;
   const next: Package = {
     ...cur, ...patch, name: (patch.name ?? cur.name).trim(), version: cur.version + 1, id: `pkg_${key}_${cur.version + 1}`, createdAt: new Date().toISOString(),
   };
   await db.batch([db.prepare(
-    `INSERT INTO packages (id, key, version, name, kind, price_cents, setup_cents, term_months, alt_price_cents, from_price, summary, includes, wordpress_only, public_offer, active, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO packages (id, key, version, name, kind, price_cents, setup_cents, term_months, alt_price_cents, from_price, summary, includes, wordpress_only, public_offer, active, founding, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(next.id, key, next.version, next.name, next.kind, next.priceCents, next.setupCents, next.termMonths, next.altPriceCents, next.fromPrice ? 1 : 0,
-    next.summary, JSON.stringify(next.includes), next.wordpressOnly ? 1 : 0, next.publicOffer ? 1 : 0, next.active ? 1 : 0, next.createdAt)]);
+    next.summary, JSON.stringify(next.includes), next.wordpressOnly ? 1 : 0, next.publicOffer ? 1 : 0, next.active ? 1 : 0, next.founding ? 1 : 0, next.createdAt)]);
   return next;
+}
+
+/** Publishes the $199 standard price as the next version of the plan. Does nothing when the current version is already standard. */
+export async function publishStandardPrice(db: D1Database): Promise<Package> {
+  const cur = await getPackage(db, "siteline_plan");
+  if (!cur) throw new PackageInputError("unknown package siteline_plan");
+  if (!cur.founding) return cur;
+  return insertNextVersion(db, cur, { priceCents: STANDARD_PRICE_CENTS, founding: false });
 }

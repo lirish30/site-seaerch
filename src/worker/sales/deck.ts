@@ -70,7 +70,7 @@ const CONSEQUENCE: Record<string, string> = {
 
 /** A snapshot as the `Package` the money helpers take (they read only the key, kind and the amounts). */
 const asPackage = (s: PackageSnapshot): Package => ({
-  ...s, id: `snap_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "",
+  ...s, id: `snap_${s.key}_${s.version}`, altPriceCents: null, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "",
 });
 const priceText = (s: PackageSnapshot) => formatPrice(asPackage(s));
 const snapshotFields = (s: PackageSnapshot): PackageSnapshot => ({

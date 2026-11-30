@@ -9,7 +9,7 @@ import { ProposalContentSchema, ProposalError, buildProposal, freezeProposal } f
 
 const P = (key: PackageKey, name: string, kind: Package["kind"], priceCents: number, o: Partial<Package> = {}): Package => ({
   id: `pkg_${key}_1`, key, version: 1, name, kind, priceCents, setupCents: 0, termMonths: null, altPriceCents: null, fromPrice: false, summary: "",
-  includes: [`${name} item one`, `${name} item two`], wordpressOnly: false, publicOffer: true, active: true, createdAt: "2026-11-18T00:00:00.000Z", ...o,
+  includes: [`${name} item one`, `${name} item two`], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "2026-11-18T00:00:00.000Z", ...o,
 });
 const CATALOG: Package[] = [
   P("quick_fix", "Quick Fix", "one_time", 79700),

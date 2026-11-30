@@ -4,7 +4,7 @@ import { optionTotals, validateOptions, type Option } from "../src/worker/sales/
 
 const pkg = (key: PackageKey, p: Partial<Package> = {}): Package => ({
   id: key, key, version: 1, name: key, kind: "monthly", priceCents: 0, setupCents: 0, termMonths: null, altPriceCents: null, fromPrice: false,
-  summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "2026-11-18T00:00:00.000Z", ...p,
+  summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "2026-11-18T00:00:00.000Z", ...p,
 });
 const catalog: Package[] = [
   pkg("quick_fix", { kind: "one_time", priceCents: 79700 }),

@@ -4,7 +4,7 @@ import { formatPrice, parseDollars, priceWarnings } from "../src/client/packages
 
 const pkg = (p: Partial<Package>): Package => ({
   id: "x", key: "quick_fix", version: 1, name: "X", kind: "one_time", priceCents: 79700, setupCents: 0, termMonths: null, altPriceCents: null,
-  fromPrice: false, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, createdAt: "2026-11-18T00:00:00.000Z", ...p,
+  fromPrice: false, summary: "", includes: [], wordpressOnly: false, publicOffer: true, active: true, founding: false, createdAt: "2026-11-18T00:00:00.000Z", ...p,
 });
 
 describe("formatPrice", () => {
