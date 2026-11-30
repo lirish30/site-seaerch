@@ -5,6 +5,7 @@ import { getDeal } from "../db/deals";
 import { getByToken, getDocument, recordView, signaturesFor, signDocument, type Document } from "../db/documents";
 import { getSettings } from "../db/settings";
 import type { Env } from "../env";
+import { proposePriceStep } from "../plan/priceStep";
 import { legalGate, parseDocumentsConfig, showDraftBanner } from "./config";
 import { CONSENT_LABEL, ESIGN_DISCLOSURE, ESIGN_VERSION, authorityLabel } from "./consent";
 import { ensureDepositInvoice, paymentFor, type PublicPayment } from "./deposit";
@@ -124,11 +125,13 @@ export async function proposalPage(env: Env, token: string, o: { now: Date; user
 const AFTER_SIGN_STEPS: { name: string; run: (env: Env, doc: Document) => Promise<unknown> }[] = [
   { name: "signed pdf", run: async (env, doc) => { const r = await ensureSignedPdf(env, doc.id); if (!r.ok) console.error("proposal: no signed PDF yet", r.status); } },
   { name: "signed copy", run: sendSignedCopy },
+  // The signing that fills the last founding spot puts the standard price up for approval; every later signing finds that approval waiting (or the price already published).
+  { name: "founding price step", run: (env) => proposePriceStep(env) },
   // Last, and never the only way to get an invoice: the page's pay button asks for it again (`ensureDepositInvoice` is idempotent), as does the owner's retry.
   { name: "deposit invoice", run: (env, doc) => ensureDepositInvoice(env, doc.id) },
 ];
 
-/** Runs after a signature is stored: the signed PDF, the signed copy by mail and the deposit invoice. Never throws: nothing here may undo a signature. */
+/** Runs after a signature is stored: the signed PDF, the signed copy by mail, the founding price step and the deposit invoice. Never throws: nothing here may undo a signature. */
 export async function afterSign(env: Env, doc: Document): Promise<void> {
   for (const step of AFTER_SIGN_STEPS) {
     try { await step.run(env, doc); }

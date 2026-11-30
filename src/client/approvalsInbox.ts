@@ -97,6 +97,7 @@ export function oneByOneReason(kind: string): string {
     case "invoice.send": case "subscription.start": return "This asks a client for money, so check the amount first.";
     case "care.updates": return "These update live sites, so check the list first.";
     case "care.report": case "seo.report": return "The report carries free text to a client, so read who wrote it.";
+    case "plan.price_step": return "This changes the price every new deal takes, so read it first.";
     default: return "";
   }
 }

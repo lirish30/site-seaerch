@@ -1,4 +1,5 @@
 import type { ProposalContent } from "../documents/proposal";
+import { FOUNDING_FULL_PROBLEM, SPOTS_TAKEN_SQL } from "../plan/founding";
 
 export type DocumentStatus = "draft" | "sent" | "viewed" | "signed" | "void" | "expired";
 type OptionId = "a" | "b" | "c";
@@ -18,6 +19,10 @@ type SignatureInput = Omit<SignatureRecord, "id" | "documentId" | "role">;
 
 /** The document is not in a state that allows this (a 409). */
 export class DocumentStateError extends Error {}
+/** Every founding spot is signed or held, so a founding proposal cannot be sent (a 409). */
+export class FoundingFullError extends DocumentStateError {
+  constructor(message = FOUNDING_FULL_PROBLEM) { super(message); }
+}
 
 /** A visitor opening the link again within this long is not a new view. */
 const VIEW_GAP_MS = 10 * 60_000;
@@ -132,11 +137,17 @@ export async function updateDraft(db: D1Database, id: string, content: ProposalC
 /**
  * Sends a draft: it becomes `sent` with the frozen content, its hash and the client's token, and the provider's signature is stored, in one batch.
  * A retried approval (the same `approvalId` on a document already sent for it) returns the document as it is. Any other document that is not a draft refuses.
+ * With `foundingLimit`, the UPDATE itself also requires fewer than that many deals to hold a founding spot (other than this document, at `now`), so two
+ * founding proposals sent at once cannot both take the last spot: the one that finds them full stays a draft and throws `FoundingFullError`.
  */
 export async function markSent(db: D1Database, id: string, o: {
   token: string; content: ProposalContent; contentSha256: string; sentAt: string; expiresAt: string; approvalId: string | null; provider: SignatureInput;
   /** True for the owner's own test copy: the document is marked `test` (it never moves a deal or takes a payment). */
   test?: boolean;
+  /** For a real founding proposal: the number of founding spots. */
+  foundingLimit?: number;
+  /** The time a held spot is measured at (an unexpired sent proposal holds one); `sentAt` when left out. */
+  now?: string;
 }): Promise<Document> {
   const doc = await getDocument(db, id);
   if (!doc) throw new DocumentStateError("document not found");
@@ -144,11 +155,13 @@ export async function markSent(db: D1Database, id: string, o: {
   if (retried(doc)) return doc;
   if (doc.status !== "draft") throw new DocumentStateError(`a ${doc.status} document cannot be sent`);
   const p = o.provider;
+  const founding = o.foundingLimit !== undefined;
   const res = await db.batch([
     db.prepare(
       `UPDATE documents SET status = 'sent', content = ?, option_id = ?, content_sha256 = ?, token = ?, sent_at = ?, expires_at = ?, approval_id = ?, test = MAX(test, ?), updated_at = ?
-       WHERE id = ? AND status = 'draft'`,
-    ).bind(JSON.stringify(o.content), o.content.optionId, o.contentSha256, o.token, o.sentAt, o.expiresAt, o.approvalId, o.test ? 1 : 0, o.sentAt, id),
+       WHERE id = ? AND status = 'draft'${founding ? ` AND (${SPOTS_TAKEN_SQL}) < ?` : ""}`,
+    ).bind(JSON.stringify(o.content), o.content.optionId, o.contentSha256, o.token, o.sentAt, o.expiresAt, o.approvalId, o.test ? 1 : 0, o.sentAt, id,
+      ...(founding ? [id, o.now ?? o.sentAt, o.foundingLimit] : [])),
     // Only when the update above took: the document now carries this call's token.
     db.prepare(
       `INSERT INTO document_signatures (id, document_id, role, signer_name, signer_email, signed_at, ip, user_agent, consent_text, consent_version, content_sha256)
@@ -160,6 +173,8 @@ export async function markSent(db: D1Database, id: string, o: {
     // Another send won the race: if it was this same approval, that is the answer.
     const now = await getDocument(db, id);
     if (now && retried(now)) return now;
+    // Still a draft, so the only clause that failed is the founding one.
+    if (founding && now?.status === "draft") throw new FoundingFullError();
     throw new DocumentStateError("the document changed; reload and try again");
   }
   return (await getDocument(db, id))!;

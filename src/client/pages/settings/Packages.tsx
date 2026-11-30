@@ -4,6 +4,7 @@ import { Chip } from "../../components/ds";
 import Icon, { type IconName } from "../../components/Icon";
 import SettingsPage, { Callout } from "../../components/SettingsPage";
 import { dollars, formatPrice, parseDollars, priceWarnings, type Package } from "../../packagesView";
+import type { FoundingSpots } from "../../../worker/plan/founding";
 
 type Result = { text: string; bad: boolean } | null;
 
@@ -55,13 +56,13 @@ function PackageRow({ p, onSaved, onResult }: { p: Package; onSaved: (next: Pack
 
   return (
     <li>
-      <div className={`sox-row top${p.publicOffer ? "" : " off"}`}>
+      <div className={`sox-row top${p.active && p.publicOffer ? "" : " off"}`}>
         <span className="sox-tile"><Icon name={GROUPS.find((g) => g.kinds.includes(p.kind))?.icon ?? "tag"} size={16} /></span>
         <div className="sox-main">
           <div className="sox-title">
             <b>{p.name}</b>
             <Chip tone="outline">v{p.version}</Chip>
-            {!p.publicOffer && <Chip tone="warning" dot>Not shown to prospects</Chip>}
+            {!p.active ? <Chip tone="warning" dot>Not on sale</Chip> : !p.publicOffer && <Chip tone="warning" dot>Not shown to prospects</Chip>}
             {p.wordpressOnly && <Chip>WordPress only</Chip>}
           </div>
           {p.summary && <span className="sox-desc">{p.summary}</span>}
@@ -105,7 +106,10 @@ function PackageRow({ p, onSaved, onResult }: { p: Package; onSaved: (next: Pack
 export default function Packages() {
   const [rows, setRows] = useState<Package[] | null | false>(null);
   const [result, setResult] = useState<Result>(null);
+  const [spots, setSpots] = useState<FoundingSpots | null>(null);
   useEffect(() => { api.get<Package[]>("/packages").then(setRows).catch(() => setRows(false)); }, []);
+  // A line about the founding spots only: the price list still works when it cannot be read.
+  useEffect(() => { api.get<FoundingSpots>("/packages/founding").then(setSpots).catch(() => setSpots(null)); }, []);
   const replace = (next: Package) => setRows((r) => (Array.isArray(r) ? r.map((x) => (x.key === next.key ? next : x)) : r));
   const list = Array.isArray(rows) ? rows : [];
   const offered = list.filter((p) => p.publicOffer).length;
@@ -115,6 +119,9 @@ export default function Packages() {
       <div className="bx sox">
         {rows === null && <p className="st-loading">Loading…</p>}
         {rows === false && <Callout tone="critical" icon="alert">Couldn't load the packages. Reload the page to try again.</Callout>}
+        {Array.isArray(rows) && spots && (
+          <Callout icon="tag" compact>Founding spots left: {spots.left} of {spots.total} ({spots.signed} signed, {spots.held} held by sent proposals).</Callout>
+        )}
         {Array.isArray(rows) && (
           <section className="st-card">
             <header><div><h2>Price list</h2><p>Proposals, decks and the booking form read these prices.</p></div></header>
