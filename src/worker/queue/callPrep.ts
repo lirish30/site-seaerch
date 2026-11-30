@@ -8,8 +8,9 @@ import { bookingFor } from "../db/bookings";
 import { getBusiness } from "../db/businesses";
 import { latestCroAudit } from "../db/cro";
 import { getDeal, saveCallPrepStmt, type Deal } from "../db/deals";
-import { listCurrentPackages, PACKAGE_KEYS } from "../db/packages";
+import { listCurrentPackages, type Package } from "../db/packages";
 import { getSettings } from "../db/settings";
+import { saleOffers } from "../sales/options";
 import { refuseCurrencyIn } from "../sales/currency";
 import { BASE_PUSHBACKS, DISCOVERY_QUESTIONS, DISCOVERY_STRUCTURE, mergePrices } from "../sales/discovery";
 import { enqueueTask } from "./db";
@@ -42,12 +43,12 @@ export const requestCallPrep = (db: D1Database, dealId: string): Promise<{ taskI
 const isClosed = (d: Deal) => d.stage === "won" || d.stage === "lost";
 const cap = (s: string | null | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
-const INSTRUCTIONS = `You are preparing Logan Irish for a 20-minute discovery call with the owner of a local business. Logan is a one-person web freelancer. The call is for listening: he is not presenting or selling yet.
+const instructionsFor = (catalog: Package[]) => `You are preparing Logan Irish for a 20-minute discovery call with the owner of a local business. Logan is a one-person web freelancer. The call is for listening: he is not presenting or selling yet.
 
 How to write
 - Write in Logan's plain voice: short sentences, everyday words, no hype and no jargon. Write what he would say out loud.
 - You tailor the call. You never replace it. The structure and the ten questions below are fixed, and Logan asks them as written. You only add short notes on how to ask or what to listen for, using what you know about this lead.
-- No prices anywhere. If an answer needs a price, write a merge field in double braces with a package key, such as {{quick_fix}} or {{care}}, and the app fills in the current price. Valid keys: ${PACKAGE_KEYS.join(", ")}. Never write a dollar amount or any figure for a price.
+- No prices anywhere. If an answer needs a price, write a merge field in double braces with a package key, such as {{siteline_plan}}, and the app fills in the current price. Valid keys: ${saleOffers(catalog).map((p) => p.key).join(", ")}. Never write a dollar amount or any figure for a price.
 - Make no promise about rankings, traffic or results.
 - Use only numbers the owner gave in their booking answers. Do not estimate or invent any.
 
@@ -112,9 +113,9 @@ const callPrep: TaskKindDef<CallPrepPayload, CallPrepResult> = {
   async build(env: Env, p) {
     const t = await loadDeal(env.DB, p.dealId);
     if ("stale" in t) return { stale: t.stale };
-    const [business, audit, booking, campaign, settings] = await Promise.all([
+    const [business, audit, booking, campaign, settings, catalog] = await Promise.all([
       getBusiness(env.DB, t.deal.businessId), latestAudit(env.DB, t.deal.businessId), bookingFor(env.DB, t.deal.businessId, "discovery"),
-      campaignFor(env.DB, t.deal.businessId), getSettings(env.DB),
+      campaignFor(env.DB, t.deal.businessId), getSettings(env.DB), listCurrentPackages(env.DB),
     ]);
     if (!business) return { stale: "the lead no longer exists" };
     if (!audit || audit.findings.length === 0) return { stale: "the lead's audit has no findings to prepare around" };
@@ -145,7 +146,7 @@ const callPrep: TaskKindDef<CallPrepPayload, CallPrepResult> = {
         `Decides: ${a.decisionMaker === "me" ? "just them" : "them and someone else"}`,
       ].join("\n"));
     }
-    return { instructions: INSTRUCTIONS, untrusted };
+    return { instructions: instructionsFor(catalog), untrusted };
   },
 
   /**
@@ -169,11 +170,11 @@ const callPrep: TaskKindDef<CallPrepPayload, CallPrepResult> = {
       watchFor: r.watchFor,
       ...Object.fromEntries(r.pushbacks.flatMap((x, i) => [[`pushback ${i + 1} objection`, x.objection], [`pushback ${i + 1} answer`, x.answer]])),
     }, new Set());
-    if (priced) throw new TaskRefused(`${priced}. Never write a price or any dollar figure: use a merge field such as {{quick_fix}} or {{care}}.`);
+    if (priced) throw new TaskRefused(`${priced}. Never write a price or any dollar figure: use a merge field such as {{siteline_plan}}.`);
     const catalog = await listCurrentPackages(env.DB);
     for (const x of r.pushbacks) {
       try { mergePrices(x.answer, catalog); }
-      catch (e) { throw new TaskRefused(`The pushback for "${x.objection}": ${e instanceof Error ? e.message : "bad merge field"}. Valid fields: ${PACKAGE_KEYS.map((k) => `{{${k}}}`).join(", ")}.`); }
+      catch (e) { throw new TaskRefused(`The pushback for "${x.objection}": ${e instanceof Error ? e.message : "bad merge field"}. Valid fields: ${saleOffers(catalog).map((p) => `{{${p.key}}}`).join(", ")}.`); }
     }
     const prep: CallPrep = { ...r, generatedAt: new Date().toISOString() };
     await env.DB.batch([saveCallPrepStmt(env.DB, t.deal.id, prep), activityStmt(env.DB, t.deal.businessId, "call_prep", "Call prep ready")]);

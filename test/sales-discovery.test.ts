@@ -15,19 +15,29 @@ describe("discovery constants", () => {
     expect(DISCOVERY_STRUCTURE.every((b, i) => i === 0 || b.fromMin === DISCOVERY_STRUCTURE[i - 1].toMin)).toBe(true);
   });
 
-  it("the six pushbacks carry merge fields and no hard-coded price", () => {
+  it("the six pushbacks carry the plan merge field and no hard-coded price", () => {
     expect(BASE_PUSHBACKS).toHaveLength(6);
     const all = BASE_PUSHBACKS.map((p) => p.answer).join("\n");
-    expect(all).toContain("{{quick_fix}}");
-    expect(all).toContain("{{care}}");
+    expect(all).toContain("{{siteline_plan}}");
     expect(all).not.toMatch(/\$\s?\d/);
+  });
+
+  it("every pushback merges against the migrated catalog and names no old package", async () => {
+    const catalog = await listCurrentPackages(env.DB);
+    for (const p of BASE_PUSHBACKS) {
+      const merged = mergePrices(p.answer, catalog);
+      expect(merged, p.objection).not.toMatch(/quick fix|\bcare\b|local seo|starter|growth|subscription/i);
+    }
+    const expensive = BASE_PUSHBACKS.find((p) => p.objection === "That's more than I expected.")!;
+    expect(mergePrices(expensive.answer, catalog)).toContain("$129/mo");
   });
 });
 
 describe("mergePrices", () => {
-  it("fills quick_fix and care from the catalog", async () => {
+  it("fills siteline_plan from the catalog", async () => {
     const catalog = await listCurrentPackages(env.DB);
-    expect(mergePrices("Quick Fix is {{quick_fix}} and Care is {{care}}.", catalog)).toBe("Quick Fix is $797 and Care is $129/mo.");
+    expect(mergePrices("The plan is {{siteline_plan}}.", catalog)).toBe("The plan is $129/mo.");
+    expect(() => mergePrices("{{quick_fix}}", catalog)).toThrow(/not on sale/);
     expect(mergePrices("no fields here", catalog)).toBe("no fields here");
   });
 
