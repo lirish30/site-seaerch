@@ -6,14 +6,15 @@ import { getBusiness } from "../src/worker/db/businesses";
 import { getDeal } from "../src/worker/db/deals";
 import { createDraft, getDocument, signDocument } from "../src/worker/db/documents";
 import { insertInvoice, type InvoiceRow } from "../src/worker/db/invoices";
-import { createOnboarding, getOnboarding, getOnboardingForDeal, hasOnboarding, listItems } from "../src/worker/db/onboardings";
+import { createOnboarding, getOnboarding, getOnboardingForDeal, hasOnboarding, listItems, setOwnerFields } from "../src/worker/db/onboardings";
 import { onInvoicePaid } from "../src/worker/documents/deposit";
 import type { Env } from "../src/worker/env";
 import type { ProposalContent } from "../src/worker/documents/proposal";
 import { setMailDeps } from "../src/worker/mail/deps";
-import { createWelcomeApproval } from "../src/worker/approvals/onboardingWelcome";
+import { createWelcomeApproval, refreshWelcomePreview } from "../src/worker/approvals/onboardingWelcome";
+import { onboardingState } from "../src/worker/onboarding/owner";
 import { startOnboarding } from "../src/worker/onboarding/start";
-import { OWNER_EMAIL, SENT_AT, clientSig, proposal, readyToSend, seedDeal, sendDraft } from "./fixtures/documents";
+import { OWNER_EMAIL, SENT_AT, clientSig, planProposal, proposal, readyToSend, seedDeal, sendDraft } from "./fixtures/documents";
 
 const FAR = "2099-01-01T00:00:00.000Z";
 const BASE = "https://clients.hellositeline.test";
@@ -28,9 +29,9 @@ const BUILD = [pkg("starter_site", "Starter Site"), pkg("care", "Care")];
 const LIGHT = [pkg("quick_fix", "Quick Fix")];
 
 /** A signed proposal with its (unpaid-in-the-document, paid-at-Stripe) deposit invoice, for a real or test deal. */
-async function seed(o: { test?: boolean; packages?: ProposalContent["packages"]; contactEmail?: string; signed?: boolean } = {}) {
+async function seed(o: { test?: boolean; packages?: ProposalContent["packages"]; contactEmail?: string; signed?: boolean; plan?: boolean } = {}) {
   const s = await seedDeal();
-  const base = proposal();
+  const base = o.plan ? planProposal() : proposal();
   const content: ProposalContent = { ...base, packages: o.packages ?? BUILD, header: { ...base.header, contactEmail: o.contactEmail ?? base.header.contactEmail } };
   const draft = await createDraft(env.DB, { dealId: s.dealId, businessId: s.businessId, optionId: "b", content, test: o.test });
   const { doc, hash } = await sendDraft(draft.id, content, { expiresAt: FAR });
@@ -200,6 +201,53 @@ describe("starting onboarding at payment", () => {
     expect(await hasOnboarding(real, s.businessId)).toBe(false);
     expect(await skipNotes(s.businessId)).toEqual(["onboarding not started: disk on fire"]);
     expect(errors).toHaveBeenCalled();
+  });
+});
+
+describe("the Siteline plan welcome", () => {
+  async function planWaiting() {
+    const mail = await readyToSend();
+    const s = await seed({ plan: true, packages: planProposal().packages });
+    await pay(s);
+    const onboarding = (await getOnboardingForDeal(env.DB, s.dealId))!;
+    return { mail, s, onboarding, approvalId: (await welcomes(s.dealId))[0].id };
+  }
+
+  it("the preview says the date is not set, and approving without one is refused with the owner's sentence", async () => {
+    const { mail, onboarding, approvalId, s } = await planWaiting();
+    expect((await welcomes(s.dealId))[0].preview).toContain("Work starts on: not set yet");
+    const r = await approve(env, approvalId);
+    expect(r).toMatchObject({ ok: false, error: "Set the work-start date on the Onboarding tab before this welcome goes out: the email names it." });
+    expect(mail.sent).toEqual([]);
+    expect((await getOnboarding(env.DB, onboarding.id))!.welcomeSentAt).toBeNull();
+  });
+
+  it("with a date set, the preview and the mail name the day", async () => {
+    const { mail, onboarding, approvalId, s } = await planWaiting();
+    await setOwnerFields(env.DB, onboarding.id, { workStartsOn: "2026-12-08" });
+    await refreshWelcomePreview(env, (await getOnboarding(env.DB, onboarding.id))!);
+    expect((await welcomes(s.dealId))[0].preview).toContain("Work starts on Tuesday, December 8, 2026.");
+    expect(await approve(env, approvalId)).toEqual({ ok: true });
+    expect(mail.sent[0].text).toContain("Work starts on Tuesday, December 8, 2026. If you change your mind before then, tell me and I will refund your first month in full.");
+  });
+
+  it("the owner's state says plan for a plan onboarding and not for a build", async () => {
+    const { s } = await planWaiting();
+    expect((await onboardingState(env, s.dealId, new Date())).plan).toBe(true);
+    const mail = await readyToSend();
+    const b = await seed();
+    await pay(b);
+    expect((await onboardingState(env, b.dealId, new Date())).plan).toBe(false);
+    expect(mail.sent).toEqual([]);
+  });
+
+  it("a build welcome never asks for the date", async () => {
+    const mail = await readyToSend();
+    const s = await seed();
+    await pay(s);
+    expect((await welcomes(s.dealId))[0].preview).not.toContain("Work starts on");
+    expect(await approve(env, (await welcomes(s.dealId))[0].id)).toEqual({ ok: true });
+    expect(mail.sent[0].text).not.toContain("Work starts on");
   });
 });
 

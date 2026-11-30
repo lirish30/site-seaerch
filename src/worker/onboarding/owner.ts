@@ -1,6 +1,6 @@
 import { listForDeal, type Document } from "../db/documents";
 import {
-  getAnswers, getOnboardingForDeal, listFiles, listItems,
+  getAnswers, getOnboardingForDeal, isPlanOnboarding, listFiles, listItems,
   type Onboarding, type OnboardingFile, type OnboardingItem,
 } from "../db/onboardings";
 import type { Env } from "../env";
@@ -32,6 +32,8 @@ export interface OnboardingState {
   canStart: boolean;
   /** A test onboarding can be started now (a signed test copy, no real proposal on the deal, and none started yet). */
   canStartTest: boolean;
+  /** A Siteline plan onboarding: the welcome names the day the work starts, so the owner sets it. */
+  plan: boolean;
 }
 
 export const ownerOnboarding = (o: Onboarding): OwnerOnboarding => {
@@ -64,7 +66,7 @@ export async function welcomeApprovalFor(db: D1Database, onboardingId: string): 
   ).bind(onboardingId).first<{ id: string; status: string }>();
 }
 
-const EMPTY: Omit<OnboardingState, "canStart" | "canStartTest"> = {
+const EMPTY: Omit<OnboardingState, "canStart" | "canStartTest" | "plan"> = {
   onboarding: null, stage: null, items: [], answers: {}, questions: [], link: null, welcomeApproval: null, silentDays: 0,
 };
 
@@ -74,14 +76,14 @@ export async function onboardingState(env: Env, dealId: string, now: Date): Prom
   if (!o) {
     const real = (await signedDocument(env.DB, dealId, true))?.paidAt ?? null;
     const signed = (await hasRealProposal(env.DB, dealId)) ? null : await signedDocument(env.DB, dealId, false);
-    return { ...EMPTY, canStart: !!real, canStartTest: !!signed };
+    return { ...EMPTY, canStart: !!real, canStartTest: !!signed, plan: false };
   }
   const [items, answers, approval] = await Promise.all([listItems(env.DB, o.id), getAnswers(env.DB, o.id), welcomeApprovalFor(env.DB, o.id)]);
   const withFiles = await Promise.all(items.map(async (i): Promise<OwnerItem> => ({ ...i, files: i.kind === "files" ? (await listFiles(env.DB, i.id)).map(ownerFile) : [] })));
   return {
     onboarding: ownerOnboarding(o), stage: stageOf(o, items, now), items: withFiles, answers, questions: questionsFor(o.kind),
     link: o.revokedAt ? null : onboardingLink(clientBase(env) ?? undefined, o.token), welcomeApproval: approval, silentDays: silentDays(o, now),
-    canStart: false, canStartTest: false,
+    canStart: false, canStartTest: false, plan: await isPlanOnboarding(env.DB, o),
   };
 }
 

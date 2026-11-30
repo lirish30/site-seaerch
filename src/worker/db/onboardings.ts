@@ -1,4 +1,6 @@
 import { newClientToken } from "../documents/token";
+import { isPlanKeys } from "../plan/terms";
+import { getDocument } from "./documents";
 import { ACCESS_ITEM_PREFIX } from "../onboarding/templates";
 
 export type OnboardingKind = "build" | "light";
@@ -8,6 +10,8 @@ export type ItemStatus = "waiting" | "received" | "accepted" | "not_applicable";
 export interface Onboarding {
   id: string; businessId: string; dealId: string; documentId: string; kind: OnboardingKind; test: boolean; token: string; revokedAt: string | null;
   welcomeVideoUrl: string | null; welcomeSentAt: string | null; questionnaireDueAt: string | null; questionnaireSubmittedAt: string | null; kickoffAt: string | null;
+  /** The day the work starts, YYYY-MM-DD (a Siteline plan welcome names it). Null: the work has not been given a start day. */
+  workStartsOn: string | null;
   lastClientActivityAt: string | null; closedAt: string | null; createdAt: string; updatedAt: string;
 }
 export interface OnboardingItem {
@@ -19,7 +23,7 @@ export interface OnboardingFile { id: string; itemId: string; r2Key: string; fil
 
 interface Row {
   id: string; business_id: string; deal_id: string; document_id: string; kind: OnboardingKind; test: number; token: string; revoked_at: string | null;
-  welcome_video_url: string | null; welcome_sent_at: string | null; questionnaire_due_at: string | null; questionnaire_submitted_at: string | null; kickoff_at: string | null;
+  welcome_video_url: string | null; welcome_sent_at: string | null; questionnaire_due_at: string | null; questionnaire_submitted_at: string | null; kickoff_at: string | null; work_starts_on: string | null;
   last_client_activity_at: string | null; closed_at: string | null; created_at: string; updated_at: string;
 }
 interface ItemRow {
@@ -31,7 +35,7 @@ interface FileRow { id: string; item_id: string; r2_key: string; file_name: stri
 const toOnboarding = (r: Row): Onboarding => ({
   id: r.id, businessId: r.business_id, dealId: r.deal_id, documentId: r.document_id, kind: r.kind, test: !!r.test, token: r.token, revokedAt: r.revoked_at,
   welcomeVideoUrl: r.welcome_video_url, welcomeSentAt: r.welcome_sent_at, questionnaireDueAt: r.questionnaire_due_at, questionnaireSubmittedAt: r.questionnaire_submitted_at,
-  kickoffAt: r.kickoff_at, lastClientActivityAt: r.last_client_activity_at, closedAt: r.closed_at, createdAt: r.created_at, updatedAt: r.updated_at,
+  kickoffAt: r.kickoff_at, workStartsOn: r.work_starts_on, lastClientActivityAt: r.last_client_activity_at, closedAt: r.closed_at, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 const toItem = (r: ItemRow): OnboardingItem => ({
   id: r.id, onboardingId: r.onboarding_id, key: r.key, label: r.label, instructions: r.instructions, kind: r.kind, phase: r.phase, dueAt: r.due_at, status: r.status,
@@ -262,11 +266,12 @@ export async function touchClient(db: D1Database, id: string, now: string): Prom
 }
 
 /** Sets the fields the owner edits. A field left out is not touched; null clears it. */
-export async function setOwnerFields(db: D1Database, id: string, f: { welcomeVideoUrl?: string | null; kickoffAt?: string | null }): Promise<Onboarding> {
+export async function setOwnerFields(db: D1Database, id: string, f: { welcomeVideoUrl?: string | null; kickoffAt?: string | null; workStartsOn?: string | null }): Promise<Onboarding> {
   const sets: string[] = [];
   const vals: (string | null)[] = [];
   if (f.welcomeVideoUrl !== undefined) { sets.push("welcome_video_url = ?"); vals.push(f.welcomeVideoUrl); }
   if (f.kickoffAt !== undefined) { sets.push("kickoff_at = ?"); vals.push(f.kickoffAt); }
+  if (f.workStartsOn !== undefined) { sets.push("work_starts_on = ?"); vals.push(f.workStartsOn); }
   if (sets.length) await db.prepare(`UPDATE onboardings SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).bind(...vals, nowIso(), id).run();
   return (await getOnboarding(db, id))!;
 }
@@ -307,4 +312,10 @@ export async function listNudgeKeys(db: D1Database, id: string): Promise<{ key: 
 /** Drops a claimed reminder (its approval could not be raised), so a later run tries again. */
 export async function forgetNudge(db: D1Database, id: string, key: string): Promise<void> {
   await db.prepare(`DELETE FROM onboarding_nudges WHERE onboarding_id = ? AND key = ?`).bind(id, key).run();
+}
+
+/** Whether this onboarding is for the Siteline plan: the proposal it was started from froze the plan as its only package. */
+export async function isPlanOnboarding(db: D1Database, o: Onboarding): Promise<boolean> {
+  const doc = await getDocument(db, o.documentId);
+  return !!doc && isPlanKeys(doc.content.packages.map((p) => p.key));
 }

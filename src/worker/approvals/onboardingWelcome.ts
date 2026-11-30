@@ -4,7 +4,7 @@ import { registerHandler } from "./registry";
 import { createApproval, toApproval, type Approval } from "../db/approvals";
 import { logActivityOnce } from "../db/activity";
 import { getDocument } from "../db/documents";
-import { getOnboarding, markWelcomeSent, type Onboarding } from "../db/onboardings";
+import { getOnboarding, isPlanOnboarding, markWelcomeSent, type Onboarding } from "../db/onboardings";
 import { getSettings } from "../db/settings";
 import { mainMailboxProblem } from "../booking/mail";
 import { clientBase } from "../documents/mail";
@@ -17,6 +17,7 @@ import { dueDatesFor } from "../onboarding/schedule";
 const Payload = z.object({ onboardingId: z.string().min(1) });
 export type OnboardingWelcomePayload = z.infer<typeof Payload>;
 
+export const WORK_START_PROBLEM = "Set the work-start date on the Onboarding tab before this welcome goes out: the email names it.";
 export const CLIENT_BASE_PROBLEM = "Set CLIENT_LINK_BASE (an https address for client links, not the cold-email host) before sending.";
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -28,10 +29,11 @@ async function build(env: Env, o: Onboarding) {
   const link = onboardingLink(clientBase(env) ?? undefined, o.token);
   if (!link) throw new Error(CLIENT_BASE_PROBLEM);
   const h = doc.content.header;
-  const mail = renderWelcome(o, { clientName: h.clientName, contactName: h.contactName }, link, settings);
+  const plan = await isPlanOnboarding(env.DB, o);
+  const mail = renderWelcome(o, { clientName: h.clientName, contactName: h.contactName }, link, settings, { plan });
   // A test onboarding is a message to the owner and only the owner: the contact on the document is never written to.
   const to = o.test ? settings.contact_email.trim() : h.contactEmail.trim();
-  return { doc, settings, link, h, to, subject: o.test ? `[Test] ${mail.subject}` : mail.subject, body: mail.body };
+  return { doc, settings, link, h, to, plan, subject: o.test ? `[Test] ${mail.subject}` : mail.subject, body: mail.body };
 }
 
 const waiting = (db: D1Database, onboardingId: string) => db.prepare(
@@ -47,6 +49,7 @@ async function describe(env: Env, o: Onboarding): Promise<{ title: string; previ
   const preview = [
     `To: ${who}`, `Subject: ${w.subject}`, "", w.body, "",
     `Welcome video: ${o.welcomeVideoUrl ?? "none yet (add the link on the onboarding page before you approve, or the mail goes without one)"}`,
+    ...(w.plan ? [`Work starts on: ${o.workStartsOn ?? "not set yet (set it on the onboarding page before you approve: the email names it)"}`] : []),
   ].join("\n");
   return { title: `Send the onboarding welcome to ${w.h.clientName}`, preview };
 }
@@ -113,6 +116,7 @@ registerHandler({
       if (problem) throw new Error(`The main mailbox cannot send: ${problem}`);
     }
     const w = await build(env, o);
+    if (w.plan && !o.welcomeSentAt && !o.workStartsOn) throw new Error(WORK_START_PROBLEM);
     if (!w.to) throw new Error(o.test ? "Add your contact email in Settings first: the test goes to it." : "this proposal has no contact email");
 
     // A test goes to the owner with no lead on it, as `sendTest` does; the checks a real cold send makes are not this mail's (the client has just paid).
