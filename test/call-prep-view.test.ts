@@ -39,6 +39,23 @@ describe("prepForDisplay", () => {
   });
 });
 
+describe("prepForDisplay with a stored answer that names an old package", () => {
+  it("shows the base pushback for a matching objection and omits an unmatched one, without throwing", async () => {
+    const catalog = await listCurrentPackages(env.DB);
+    const base = BASE_PUSHBACKS[0];
+    const old: CallPrep = { ...prep, pushbacks: [
+      { objection: base.objection, answer: "Quick Fix is {{quick_fix}}." },
+      { objection: "Something else entirely", answer: "Care is {{care}}." },
+      { objection: "Fine one", answer: "It is {{siteline_plan}}." },
+    ] };
+    let v!: ReturnType<typeof prepForDisplay>;
+    expect(() => { v = prepForDisplay(old, catalog); }).not.toThrow();
+    expect(v.pushbacks.map((p) => p.objection)).toEqual([base.objection, "Fine one"]);
+    expect(v.pushbacks[0].answer).toContain("$129/mo");
+    expect(v.pushbacks[0].answer).not.toMatch(/quick fix|\$797/i);
+  });
+});
+
 describe("evidenceFor", () => {
   it("finds the evidence of the cited finding, or nothing", () => {
     const findings = [{ code: "no_https", evidence: "Not secure" }, { code: "no_cta", evidence: "" }];

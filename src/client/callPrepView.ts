@@ -22,7 +22,14 @@ export function prepForDisplay(prep: CallPrep | null, catalog: Package[]): PrepD
     structure: DISCOVERY_STRUCTURE,
     questions: DISCOVERY_QUESTIONS.map((text, i) => ({ n: i + 1, text, ...(notes.has(i + 1) ? { tailored: notes.get(i + 1) } : {}) })),
     flags: prep?.flags ?? [],
-    pushbacks: pushbacks.map((p) => ({ objection: p.objection, answer: mergePrices(p.answer, catalog) })),
+    pushbacks: pushbacks.flatMap((p) => {
+      try { return [{ objection: p.objection, answer: mergePrices(p.answer, catalog) }]; }
+      catch {
+        // A prep stored before the one-plan switch may name a package that is no longer on sale: show the base answer for that objection, or drop it.
+        const base = BASE_PUSHBACKS.find((b) => b.objection === p.objection);
+        return base ? [{ objection: base.objection, answer: mergePrices(base.answer, catalog) }] : [];
+      }
+    }),
   };
 }
 
