@@ -28,7 +28,7 @@ const PLAN_OPTIONS: Option[] = [{ id: "a", label: "Siteline plan", tagline: "One
 // Storage is shared by the tests in this file, and every count here is over all documents: each test starts with none, and the plan at $129.
 beforeEach(async () => {
   await env.DB.batch([
-    env.DB.prepare(`DELETE FROM document_signatures`), env.DB.prepare(`DELETE FROM document_views`), env.DB.prepare(`DELETE FROM documents`),
+    env.DB.prepare(`DELETE FROM roadmap_steps`), env.DB.prepare(`DELETE FROM document_signatures`), env.DB.prepare(`DELETE FROM document_views`), env.DB.prepare(`DELETE FROM documents`),
     env.DB.prepare(`DELETE FROM approvals`), env.DB.prepare(`DELETE FROM packages WHERE key = ? AND version > 1`).bind(PLAN_KEY),
   ]);
   await readyToSend();

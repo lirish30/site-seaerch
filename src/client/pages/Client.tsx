@@ -15,6 +15,7 @@ import { healthLines, healthTone, healthWord, recordBanner, timelineGroups, TIME
 import GradePanel, { GradeChip } from "../components/client/GradePanel";
 import ClientSeoPanel from "../components/client/ClientSeoPanel";
 import LadderPanel from "../components/client/LadderPanel";
+import RoadmapCard from "../components/client/RoadmapCard";
 import LinkedPanel from "../components/client/LinkedPanel";
 import SitePanel, { cmsLabel, tierLabel } from "../components/client/SitePanel";
 import StrategyMemoSection from "../components/client/StrategyMemoSection";
@@ -307,6 +308,8 @@ export default function ClientPage() {
                   reasons={healthLines(client).map((l) => ({ ok: l.ok, text: l.text }))} />}
                 <button type="button" className="btn-plain clx-more" onClick={() => setTab("care")}>See sites, uptime and incidents</button>
               </Card>
+
+              <RoadmapCard businessId={b.id} steps={client.roadmap} onChanged={refresh} />
 
               {ledger && bar && (
                 <Card icon="clock" title="Edit time this month" note={`Resets ${resetsOn(ledger.month)}`}>

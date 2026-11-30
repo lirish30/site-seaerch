@@ -7,6 +7,7 @@ import { getBusiness } from "../db/businesses";
 import { listMemos } from "../db/strategy";
 import { getGrades, setGrade } from "../db/grade";
 import { settleAccessItem } from "../db/onboardings";
+import { RoadmapInputError, RoadmapNotFoundError, addStep, deleteStep, editStep, listRoadmap, moveStep } from "../db/roadmap";
 import {
   ACCESS_KEYS, SiteConflictError, SiteInputError, archiveSite, createSite, getSite, listAccess, setAccess, updateSite,
   type AccessKey, type AccessStatus, type Site, type SiteFields,
@@ -22,7 +23,7 @@ import { ACCESS_LABELS, cleanVaultName, isHttpUrl, noteProblem, vaultNameProblem
 
 /** Mounted at /api (behind requireAuth): /clients, /clients/:id, /clients/:id/sites, /sites/:id, /sites/:id/access/:key (and the same site routes under /clients/:id/sites/:siteId). */
 export const clientRoutes = new Hono<{ Bindings: Env }>();
-clientRoutes.onError((e, c) => (e instanceof SiteConflictError ? c.json({ error: e.message }, 409) : e instanceof SiteInputError ? c.json({ error: e.message }, 400) : ownerOnError(e, c)));
+clientRoutes.onError((e, c) => (e instanceof SiteConflictError ? c.json({ error: e.message }, 409) : e instanceof RoadmapNotFoundError ? c.json(NOT_FOUND, 404) : e instanceof RoadmapInputError ? c.json({ error: e.message }, 400) : e instanceof SiteInputError ? c.json({ error: e.message }, 400) : ownerOnError(e, c)));
 
 const SHORT = 120;
 const URL_MAX = 300;
@@ -228,3 +229,44 @@ clientRoutes.put("/sites/:id/access/:key", (c) => putAccess(c));
 clientRoutes.patch("/clients/:id/sites/:siteId", (c) => patchSite(c, c.req.param("id")));
 clientRoutes.delete("/clients/:id/sites/:siteId", (c) => removeSite(c, c.req.param("id")));
 clientRoutes.put("/clients/:id/sites/:siteId/access/:key", (c) => putAccess(c, c.req.param("id")));
+
+// The roadmap: the plan's steps of work, in order. A client that does not exist, or a step of another client, is 404; text that is blank or too long is 400.
+const StepBody = z.object({ text: z.string("The step must be text.") }).strict();
+const PatchStepBody = z.object({ text: z.string("The step must be text.").optional(), done: z.boolean("Done is true or false.").optional() }).strict();
+const MoveBody = z.object({ dir: z.enum(["up", "down"], "Move up or down.") }).strict();
+
+clientRoutes.get("/clients/:id/roadmap", async (c) => {
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
+  return c.json({ roadmap: await listRoadmap(c.env.DB, businessId) });
+});
+
+clientRoutes.post("/clients/:id/roadmap", async (c) => {
+  const body = await bodyOf(c, StepBody);
+  if (body instanceof Response) return body;
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
+  return c.json({ step: await addStep(c.env.DB, businessId, body.text) }, 201);
+});
+
+clientRoutes.patch("/clients/:id/roadmap/:stepId", async (c) => {
+  const body = await bodyOf(c, PatchStepBody);
+  if (body instanceof Response) return body;
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
+  return c.json({ step: await editStep(c.env.DB, businessId, c.req.param("stepId"), body) });
+});
+
+clientRoutes.delete("/clients/:id/roadmap/:stepId", async (c) => {
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId)) || !(await deleteStep(c.env.DB, businessId, c.req.param("stepId")))) return c.json(NOT_FOUND, 404);
+  return c.body(null, 204);
+});
+
+clientRoutes.post("/clients/:id/roadmap/:stepId/move", async (c) => {
+  const body = await bodyOf(c, MoveBody);
+  if (body instanceof Response) return body;
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
+  return c.json({ roadmap: await moveStep(c.env.DB, businessId, c.req.param("stepId"), body.dir) });
+});

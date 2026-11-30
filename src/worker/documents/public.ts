@@ -3,6 +3,7 @@ import { nameProblem } from "../../client/proposalPageView";
 import { logActivity } from "../db/activity";
 import { getDeal } from "../db/deals";
 import { getByToken, getDocument, recordView, signaturesFor, signDocument, type Document } from "../db/documents";
+import { seedRoadmapFromDocument } from "../db/roadmap";
 import { getSettings } from "../db/settings";
 import type { Env } from "../env";
 import { proposePriceStep } from "../plan/priceStep";
@@ -127,6 +128,8 @@ const AFTER_SIGN_STEPS: { name: string; run: (env: Env, doc: Document) => Promis
   { name: "signed copy", run: sendSignedCopy },
   // The signing that fills the last founding spot puts the standard price up for approval; every later signing finds that approval waiting (or the price already published).
   { name: "founding price step", run: (env) => proposePriceStep(env) },
+  // The roadmap the client signed becomes the client's roadmap. Only when the client has none yet, so a re-run adds nothing.
+  { name: "roadmap", run: (env, doc) => seedRoadmapFromDocument(env.DB, doc) },
   // Last, and never the only way to get an invoice: the page's pay button asks for it again (`ensureDepositInvoice` is idempotent), as does the owner's retry.
   { name: "deposit invoice", run: (env, doc) => ensureDepositInvoice(env, doc.id) },
 ];
