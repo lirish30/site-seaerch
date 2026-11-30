@@ -307,3 +307,59 @@ describe("add, archive and ownership", () => {
     expect((await call("DELETE", "/api/sites/nope")).status).toBe(404);
   });
 });
+
+describe("roadmap", () => {
+  type Step = { id: string; text: string; position: number; doneAt: string | null };
+  const steps = async (id: string) => ((await (await call("GET", `/api/clients/${id}/roadmap`)).json()) as { roadmap: Step[] }).roadmap;
+
+  it("needs the session, and an unknown client is 404 on every route", async () => {
+    const s = await seedClient();
+    expect((await call("GET", `/api/clients/${s.businessId}/roadmap`, undefined, { auth: false })).status).toBe(401);
+    expect((await call("GET", "/api/clients/nope/roadmap")).status).toBe(404);
+    expect((await call("POST", "/api/clients/nope/roadmap", { text: "x" })).status).toBe(404);
+    expect((await call("PATCH", "/api/clients/nope/roadmap/abc", { done: true })).status).toBe(404);
+    expect((await call("DELETE", "/api/clients/nope/roadmap/abc")).status).toBe(404);
+    expect((await call("POST", "/api/clients/nope/roadmap/abc/move", { dir: "up" })).status).toBe(404);
+  });
+
+  it("adds, edits, ticks, moves and deletes steps", async () => {
+    const s = await seedClient();
+    const base = `/api/clients/${s.businessId}/roadmap`;
+    const a = ((await (await call("POST", base, { text: "  First  " })).json()) as { step: Step }).step;
+    const b = ((await (await call("POST", base, { text: "Second" })).json()) as { step: Step }).step;
+    expect(a).toMatchObject({ text: "First", position: 0 });
+    expect(((await (await call("PATCH", `${base}/${a.id}`, { text: "First, edited", done: true })).json()) as { step: Step }).step).toMatchObject({ text: "First, edited" });
+    expect((await steps(s.businessId))[0].doneAt).not.toBeNull();
+    const moved = ((await (await call("POST", `${base}/${b.id}/move`, { dir: "up" })).json()) as { roadmap: Step[] }).roadmap;
+    expect(moved.map((x) => x.text)).toEqual(["Second", "First, edited"]);
+    expect((await call("DELETE", `${base}/${a.id}`)).status).toBe(204);
+    expect((await call("DELETE", `${base}/${a.id}`)).status).toBe(404);
+    expect((await steps(s.businessId)).map((x) => x.text)).toEqual(["Second"]);
+  });
+
+  it("answers 400 for a bad body, an over-long step and a bad dir, and 404 for a step of another client", async () => {
+    const s = await seedClient(); const other = await seedClient();
+    const base = `/api/clients/${s.businessId}/roadmap`;
+    expect((await call("POST", base, { text: "   " })).status).toBe(400);
+    expect((await call("POST", base, { text: "x".repeat(301) })).status).toBe(400);
+    expect((await call("POST", base, { nope: 1 })).status).toBe(400);
+    const step = ((await (await call("POST", base, { text: "Mine" })).json()) as { step: Step }).step;
+    expect((await call("PATCH", `${base}/${step.id}`, {})).status).toBe(400);
+    expect((await call("PATCH", `${base}/${step.id}`, { text: "" })).status).toBe(400);
+    expect((await call("PATCH", `${base}/${step.id}`, { text: "x".repeat(301) })).status).toBe(400);
+    expect((await call("POST", `${base}/${step.id}/move`, { dir: "sideways" })).status).toBe(400);
+    const o = `/api/clients/${other.businessId}/roadmap/${step.id}`;
+    expect((await call("PATCH", o, { done: true })).status).toBe(404);
+    expect((await call("PATCH", o, { text: "Taken" })).status).toBe(404);
+    expect((await call("POST", `${o}/move`, { dir: "up" })).status).toBe(404);
+    expect((await call("DELETE", o)).status).toBe(404);
+    expect((await steps(s.businessId)).map((x) => x.text)).toEqual(["Mine"]);
+  });
+
+  it("GET /clients/:id includes the roadmap", async () => {
+    const s = await seedClient();
+    await call("POST", `/api/clients/${s.businessId}/roadmap`, { text: "Fix the form" });
+    const rec = (await (await call("GET", `/api/clients/${s.businessId}`)).json()) as { client: { roadmap: Step[] } };
+    expect(rec.client.roadmap.map((x) => x.text)).toEqual(["Fix the form"]);
+  });
+});

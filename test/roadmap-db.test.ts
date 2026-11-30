@@ -80,6 +80,12 @@ describe("keeping the roadmap", () => {
     expect((await listRoadmap(env.DB, businessId)).map((s) => [s.text, s.position])).toEqual([["B", 0]]);
     expect((await addStep(env.DB, businessId, "C")).position).toBe(1);
   });
+  it("deleting the middle of three re-packs the positions", async () => {
+    const { businessId } = await seedDeal();
+    await addStep(env.DB, businessId, "A"); const b = await addStep(env.DB, businessId, "B"); await addStep(env.DB, businessId, "C");
+    expect(await deleteStep(env.DB, businessId, b.id)).toBe(true);
+    expect((await listRoadmap(env.DB, businessId)).map((s) => [s.text, s.position])).toEqual([["A", 0], ["C", 1]]);
+  });
   it("refuses blank or over-long text", async () => {
     const { businessId } = await seedDeal();
     await expect(addStep(env.DB, businessId, "   ")).rejects.toBeInstanceOf(RoadmapInputError);
