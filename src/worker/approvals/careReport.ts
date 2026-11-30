@@ -89,7 +89,7 @@ async function describe(env: Env, report: CareReport): Promise<{ title: string; 
   const owner = settings.contact_email.trim();
   const link = reportLink(clientBase(env) ?? undefined, report.token);
   const clientName = (facts.success && facts.data.clientName) || who?.clientName || "this client";
-  const mail = renderReportMail({ clientName, contactName: who?.contactName ?? "", yourName: signOff(settings), summary: report.summary, link: link ?? "(no link yet)", period: label });
+  const mail = renderReportMail({ clientName, contactName: who?.contactName ?? "", yourName: signOff(settings), summary: report.summary, link: link ?? "(no link yet)", period: label, plan: facts.success && facts.data.plan === true });
 
   const contact = who ? `${who.contactName || who.clientName} <${who.to}>` : `nobody yet (this client has no contact email: add one first; ${whoProblem})`;
   const to = report.test ? `${owner || "your contact email (not set: add it in Settings first)"} (a test: nothing goes to ${contact})` : contact;
@@ -199,7 +199,7 @@ registerHandler({
     }
 
     const facts = ReportFacts.safeParse(report.facts);
-    const mail = renderReportMail({ clientName: (facts.success && facts.data.clientName) || who.clientName, contactName: who.contactName, yourName: signOff(settings), summary: report.summary, link, period: label });
+    const mail = renderReportMail({ clientName: (facts.success && facts.data.clientName) || who.clientName, contactName: who.contactName, yourName: signOff(settings), summary: report.summary, link, period: label, plan: facts.success && facts.data.plan === true });
     const to = report.test ? owner : who.to;
     await sendEmail(env, {
       mailbox: "main", to, subject: `${report.test ? "[Test] " : ""}${mail.subject}`, body: mail.body, includeFooter: false, ...(report.test ? {} : { businessId: report.businessId }),

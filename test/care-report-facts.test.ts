@@ -309,6 +309,15 @@ describe("buildFacts: updates and backups", () => {
   });
 });
 
+describe("buildFacts: plan", () => {
+  it("says plan for a Siteline plan client (also once cancelled, for the last report), and not for a Care client", async () => {
+    expect((await facts(await careClient())).plan).toBe(false);
+    expect((await facts(await careClient([{ key: "siteline_plan", monthlyCents: 12_900 }]))).plan).toBe(true);
+    expect((await facts(await careClient([{ key: "siteline_plan", monthlyCents: 12_900, status: "cancelled" }]))).plan).toBe(true);
+    expect((await facts(await seedClient({ subs: [] }))).plan).toBe(false);
+  });
+});
+
 describe("buildFacts: edits", () => {
   it("counts an edit request done on 30 November local, with the allowance and time from the ledger", async () => {
     const s = await careClient();
@@ -455,6 +464,13 @@ describe("plainSummary", () => {
     expect(text).toMatch(/3 edit requests/);
     expect(text).toMatch(/1 renewal/);
     expect(text).not.toContain("http");
+  });
+
+  it("opens with Care report for a Care client and monthly report for a Siteline plan client", () => {
+    expect(plainSummary(base()).startsWith("Care report for November 2026.")).toBe(true);
+    const plan = plainSummary({ ...base(), plan: true });
+    expect(plan.startsWith("Monthly report for November 2026.")).toBe(true);
+    expect(plan).not.toContain("Care");
   });
 
   it("says what it cannot measure by leaving it out, and says so plainly when nothing was done", () => {

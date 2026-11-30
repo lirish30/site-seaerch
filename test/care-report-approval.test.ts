@@ -107,6 +107,23 @@ describe("reportLink and renderReportMail", () => {
   });
 });
 
+describe("a Siteline plan client's report mail", () => {
+  it("says monthly report, not Care; a Care client's is unchanged", () => {
+    const of = (plan?: boolean) => renderReportMail({ clientName: "Ace Plumbing", contactName: "Pat", yourName: "", summary: SUMMARY, link: "https://x.example/m/t", period: "November 2026", plan }).body;
+    expect(of(true)).toContain("Here is the November 2026 monthly report for Ace Plumbing.");
+    expect(of(true)).not.toContain("Care");
+    expect(of(false)).toContain("Here is the November 2026 Care report for Ace Plumbing.");
+    expect(of()).toContain("Here is the November 2026 Care report for Ace Plumbing.");
+  });
+
+  it("the approval's preview shows the plan words when the facts say plan", async () => {
+    const { id } = await proposed(await careClient(), { facts: { ...FACTS, plan: true } });
+    const preview = (await approvalRow(id))!.preview;
+    expect(preview).toContain("Here is the November 2026 monthly report for Ace Plumbing.");
+    expect(preview).not.toContain("Care report");
+  });
+});
+
 describe("proposeReportApproval", () => {
   it("makes one approval for a ready report however often it is asked, and records it on the report", async () => {
     const s = await careClient();
