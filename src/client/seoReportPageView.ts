@@ -76,6 +76,9 @@ export function seoReportPageView(facts: SeoFacts, words: SeoWords): SeoReportVi
   if (g.rating !== null) profile.push({ label: "Rating", value: `${g.rating} out of 5` });
   if (g.reviewCount !== null) profile.push({ label: "Reviews", value: String(g.reviewCount) });
   if (g.reviewsGained !== null) profile.push({ label: "Reviews gained", value: g.reviewsGained > 0 ? `${g.reviewsGained} since the previous check` : "None since the previous check" });
+  if (g.reviewsGained !== null && g.jobsPerMonth !== null && g.jobsPerMonth > 0) {
+    profile.push({ label: "Review rate", value: `About ${Math.round((g.reviewsGained / g.jobsPerMonth) * 100)}% of roughly ${g.jobsPerMonth} ${g.jobsPerMonth === 1 ? "job" : "jobs"} a month` });
+  }
   profile.push({ label: "New reviews seen this month", value: String(facts.reviews.seen) }, { label: "Replies posted", value: String(facts.reviews.posted) });
 
   const published = facts.content.published;

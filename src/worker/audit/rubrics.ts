@@ -45,7 +45,10 @@ export const NICHES: Record<string, Niche> = {
     pages: [{ kind: "services", why: "Each service needs its own page to rank and to answer 'do you do X?'" },
       { kind: "contact", why: "A quote/estimate request form is the main way trades win jobs online" },
       { kind: "portfolio", why: "Before/after photos are the strongest proof of quality work" }],
-    expects: ["Service area towns listed", "Request a quote / free estimate form", "License, insurance, warranty badges", "Click-to-call phone in the header", "Reviews"],
+    expects: ["Service area towns listed", "Request a quote / free estimate form", "License, insurance, warranty badges", "Click-to-call phone in the header", "Reviews",
+      "A big call button and a book-online button above the fold",
+      "A page per town served with local detail (local questions, photos and reviews from jobs there), not the same page with the city name swapped",
+      "Homepage title and H1 name the main service and the city"],
     goal: "Quote requests and phone calls",
   },
   medical: {

@@ -59,7 +59,7 @@ seoRoutes.post("/clients/:id/seo/place-search", async (c) => {
   }
 });
 
-const ProfileBody = z.object({ placeId: z.string(), trade: z.string(), towns: z.array(z.string()), gridKm: z.number(), siteId: z.string().optional() });
+const ProfileBody = z.object({ placeId: z.string(), trade: z.string(), towns: z.array(z.string()), gridKm: z.number(), siteId: z.string().optional(), jobsPerMonth: z.number().nullable().optional() });
 
 /** Ties the client to the chosen Google place. The location, name, address and phone come from Google; any other field in the body is ignored. */
 seoRoutes.put("/clients/:id/seo/profile", async (c) => {

@@ -167,7 +167,7 @@ export interface SeoBoardRow {
   clientId: string; client: string; next: string; draftsWaiting: number; flaggedReviews: number;
   report: { id: string; period: string; status: SeoReportRow["status"] } | null;
 }
-export interface SeoProfileInput { placeId: string; trade: string; towns: string[]; gridKm: number; siteId?: string }
+export interface SeoProfileInput { placeId: string; trade: string; towns: string[]; gridKm: number; siteId?: string; jobsPerMonth?: number | null }
 export interface SeoContentEdit { title?: string; metaTitle?: string; metaDescription?: string; body?: string }
 
 /** The owner's Traffic panel routes (Plan 16): what is linked and pulled for a client's sites, and finding, linking and pulling. Google is only read, never written to. */

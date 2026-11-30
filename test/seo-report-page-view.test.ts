@@ -9,7 +9,7 @@ const page = (over: Partial<PublicSeoReport> = {}): PublicSeoReport => ({
     { term: "drain cleaning", town: "Tigard", points: nine(2), measured: 9, visible: 2, previousVisible: 5 },
     { term: "water heater repair", town: null, points: [...nine(3).slice(0, 6), { pos: null, ok: false }, { pos: null, ok: false }, { pos: null, ok: false }], measured: 6, visible: null, previousVisible: null },
   ],
-  gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2 }, reviews: { seen: 3, posted: 2 },
+  gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2, jobsPerMonth: null }, reviews: { seen: 3, posted: 2 },
   content: { published: [{ kind: "page", title: "Drain cleaning in Tigard" }, { kind: "gbp_post", title: "<b>Winter</b> tips" }] }, citations: { listed: 6, needsFix: 2, todo: 4 }, video: false, sentOn: "2026-12-01",
   ...over,
 });
@@ -38,7 +38,7 @@ describe("cellText", () => {
 describe("seoReportPageView", () => {
   it("has no 'Reviews gained' row when none was claimed (a first report), and has it when one was", () => {
     const rows = (v: ReturnType<typeof view>) => strings(v).join(" | ");
-    expect(rows(view({ previousRankAsOf: null, gbp: { rating: 4.7, reviewCount: 43, reviewsGained: null, ratingChange: 0.2 } }))).not.toMatch(/gained|since the previous check/i);
+    expect(rows(view({ previousRankAsOf: null, gbp: { rating: 4.7, reviewCount: 43, reviewsGained: null, ratingChange: 0.2, jobsPerMonth: null } }))).not.toMatch(/gained|since the previous check/i);
     expect(rows(view())).toMatch(/Reviews gained/);
   });
 
@@ -107,11 +107,17 @@ describe("seoReportPageView", () => {
       { label: "Rating", value: "4.7 out of 5" }, { label: "Reviews", value: "43" }, { label: "Reviews gained", value: "3 since the previous check" },
       { label: "New reviews seen this month", value: "3" }, { label: "Replies posted", value: "2" },
     ]);
-    const bare = view({ gbp: { rating: null, reviewCount: null, reviewsGained: null, ratingChange: null }, reviews: { seen: 0, posted: 0 } });
+    const bare = view({ gbp: { rating: null, reviewCount: null, reviewsGained: null, ratingChange: null, jobsPerMonth: null }, reviews: { seen: 0, posted: 0 } });
     expect(bare.profile).toEqual([{ label: "New reviews seen this month", value: "0" }, { label: "Replies posted", value: "0" }]);
-    const gained = view({ gbp: { rating: 4.1, reviewCount: 10, reviewsGained: 0, ratingChange: null } });
+    const gained = view({ gbp: { rating: 4.1, reviewCount: 10, reviewsGained: 0, ratingChange: null, jobsPerMonth: null } });
     expect(gained.profile).toContainEqual({ label: "Reviews gained", value: "None since the previous check" });
     expect(gained.profile.some((r) => r.label === "Rating change")).toBe(false);
+  });
+
+  it("shows a review rate only when jobs a month are on file", () => {
+    const rated = view({ gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2, jobsPerMonth: 10 } });
+    expect(rated.profile).toContainEqual({ label: "Review rate", value: "About 30% of roughly 10 jobs a month" });
+    expect(view().profile.some((r) => r.label === "Review rate")).toBe(false);
   });
 
   it("lists the content published by its titles, as plain text, and says so when there is none", () => {

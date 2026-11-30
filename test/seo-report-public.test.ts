@@ -63,7 +63,7 @@ describe("publicSeoReport", () => {
         { term: "drain cleaning", town: "Tigard", points: nine(2), measured: 9, visible: 2, previousVisible: 5 },
         { term: "water heater repair", town: null, points: [...nine(3).slice(0, 6), { pos: null, ok: false }, { pos: null, ok: false }, { pos: null, ok: false }], measured: 6, visible: null, previousVisible: null },
       ],
-      gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2 },
+      gbp: { rating: 4.7, reviewCount: 43, reviewsGained: 3, ratingChange: 0.2, jobsPerMonth: null },
       reviews: { seen: 3, posted: 2 },
       content: { published: [{ kind: "page", title: "Drain cleaning in Tigard" }, { kind: "gbp_post", title: "Winter pipe tips" }] },
       citations: { listed: 6, needsFix: 2, todo: 4 },

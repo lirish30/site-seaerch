@@ -116,6 +116,16 @@ describe("setupProfile", () => {
     expect(other).toMatchObject({ status: "active", placeId: "ChIJother", napResult: null });
   });
 
+  it("keeps jobs a month when given, clears it with null, leaves it alone when absent, and refuses a value that is not a whole number from 1", async () => {
+    const s = await seedClient();
+    stub(google());
+    expect((await setupProfile(e, s.businessId, SETUP, NOW.toISOString())).jobsPerMonth).toBeNull();
+    expect((await setupProfile(e, s.businessId, { ...SETUP, jobsPerMonth: 120 }, NOW.toISOString())).jobsPerMonth).toBe(120);
+    expect((await setupProfile(e, s.businessId, SETUP, NOW.toISOString())).jobsPerMonth).toBe(120);
+    for (const bad of [0, -3, 2.5, 100001]) await expect(setupProfile(e, s.businessId, { ...SETUP, jobsPerMonth: bad }, NOW.toISOString())).rejects.toThrow(/jobs a month/i);
+    expect((await setupProfile(e, s.businessId, { ...SETUP, jobsPerMonth: null }, NOW.toISOString())).jobsPerMonth).toBeNull();
+  });
+
   it("only takes a site that belongs to the client and is not archived", async () => {
     const s = await seedClient();
     const mine = (await createSite(env.DB, { businessId: s.businessId, url: "https://ace-two.com" })).site;
