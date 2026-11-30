@@ -1,6 +1,6 @@
 import { dollars } from "../../client/packagesView";
 import type { PackageKey } from "../db/packages";
-import { isPlanKeys } from "../plan/terms";
+import { FOUNDING_SPOTS, STANDARD_PRICE_CENTS, isPlanKeys } from "../plan/terms";
 import type { DocumentsConfig } from "./config";
 
 /**
@@ -112,7 +112,7 @@ const LIBRARY: ClauseDef[] = [
   { id: "plan_ownership", title: "Ownership", applies: () => false, text: (c) =>
     `${c.clientName} owns its own content, logo and photos at all times. The website files and database made for ${c.clientName} are delivered in the export with the final payment, for ${c.clientName} to use with any host or developer. ${c.providerName} keeps ownership of its own tools, templates and general know-how, and gives ${c.clientName} a lasting right to use them as part of the site.` },
   { id: "plan_founding", title: "Founding price", applies: (c) => isPlanKeys(c.keys) && c.founding, text: (c) =>
-    `${c.clientName} pays the founding price shown in the schedule for as long as the plan stays continuously active. If ${c.clientName} cancels and later comes back, the price in effect at that time applies.` },
+    `${c.clientName} is one of ${c.providerName}'s first ${FOUNDING_SPOTS} clients, so it pays the founding price shown in the schedule, not the standard ${dollars(STANDARD_PRICE_CENTS)} a month. That price holds for as long as the plan stays active without a break. If ${c.clientName} cancels and later comes back, the price at that time applies.` },
 ];
 
 /** The clauses of a Siteline plan deal, in order. plan_founding drops out unless the deal is at the founding price. */

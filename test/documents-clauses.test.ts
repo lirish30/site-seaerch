@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CLAUSE_LIBRARY_VERSION, PLAN_CLAUSE_ORDER, TERMS, clausesFor, type ClauseCtx, type ClauseId } from "../src/worker/documents/clauses";
 import { DEFAULT_DOCUMENTS_CONFIG } from "../src/worker/documents/config";
+import { dollars } from "../src/client/packagesView";
+import { FOUNDING_SPOTS, STANDARD_PRICE_CENTS } from "../src/worker/plan/terms";
 
 const ctx = (o: Partial<ClauseCtx> = {}): ClauseCtx => ({
   providerName: "Irish Web", clientName: "Ace Plumbing", keys: ["starter_site", "care"], careDeclined: false, founding: false,
@@ -148,10 +150,17 @@ describe("clause library", () => {
       expect(t).toMatch(/month to month/i); expect(t).toMatch(/no minimum term/i);
     });
 
-    it("plan clauses name the parties and carry no dollar figure", () => {
+    it("plan clauses name the parties and carry no dollar figure (but the founding clause's standard price)", () => {
       expect(text(plan(true), "plan_refund")).toContain("Irish Web");
       expect(text(plan(true), "plan_roadmap")).toContain("Ace Plumbing");
-      for (const c of clausesFor(plan(true))) expect(c.text, c.id).not.toMatch(/\$\d/);
+      for (const c of clausesFor(plan(true)).filter((x) => x.id !== "plan_founding")) expect(c.text, c.id).not.toMatch(/\$\d/);
+    });
+
+    it("plan_founding says founding with the first 10 clients and the $199 price, from the plan's terms", () => {
+      const t = text(plan(true), "plan_founding");
+      expect(t).toContain(`first ${FOUNDING_SPOTS} clients`);
+      expect(t).toContain(`${dollars(STANDARD_PRICE_CENTS)} a month`);
+      expect(t).toBe("Ace Plumbing is one of Irish Web's first 10 clients, so it pays the founding price shown in the schedule, not the standard $199 a month. That price holds for as long as the plan stays active without a break. If Ace Plumbing cancels and later comes back, the price at that time applies.");
     });
 
     it("plan clauses never apply to a legacy option, even with founding set", () => {
