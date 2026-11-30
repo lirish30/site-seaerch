@@ -56,6 +56,7 @@ export default function Clients() {
   const owing = all.filter((r) => r.openInvoiceCents > 0 || r.held).length;
   const access = all.filter((r) => r.accessMissing > 0 && !(r.openInvoiceCents > 0 || r.held)).length;
   const attention = owing + access;
+  const planText = extras?.plan ? planLine(extras.plan) : "";
   const gap = extras && extras.freedom.targetCents > 0 ? extras.freedom.targetCents - sum.mrrCents : null;
   // With only a few clients the filters have nothing to sort through, so they step aside and the space below the table shows what is next and the room to grow.
   const few = all.length > 0 && all.length <= 4 && !view;
@@ -187,8 +188,9 @@ export default function Clients() {
               <div className="clx-grow">
                 {extras && extras.freedom.targetCents > 0 && (
                   <div className="clx-grow-row">
-                    <span className="clx-grow-label"><b>Monthly income</b><small>{moneyLabel(sum.mrrCents)} of the {moneyLabel(extras.freedom.targetCents)} goal</small>{extras.plan && planLine(extras.plan) && <small>{planLine(extras.plan)}</small>}</span>
+                    <span className="clx-grow-label"><b>Monthly income</b><small>{moneyLabel(sum.mrrCents)} of the {moneyLabel(extras.freedom.targetCents)} goal</small></span>
                     <Meter value={sum.mrrCents} max={extras.freedom.targetCents} tone="signal" label={`Monthly income: ${moneyLabel(sum.mrrCents)} of ${moneyLabel(extras.freedom.targetCents)}`} />
+                    {planText && <p className="clx-muted">{planText}</p>}
                   </div>
                 )}
                 {extras && extras.clients.limit > 0 && (
