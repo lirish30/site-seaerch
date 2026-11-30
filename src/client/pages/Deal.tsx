@@ -548,9 +548,9 @@ function RoadmapCard({ deal, closed, onSaved }: { deal: Deal; closed: boolean; o
             <span className="slx-step-mark">{i + 1}</span>
             <input aria-label={`Step ${i + 1}`} maxLength={200} value={x} disabled={closed} onChange={(e) => { setOk(false); setSteps(steps.map((y, j) => (j === i ? e.target.value : y))); }} />
             {!closed && <>
-              <button type="button" className="icon-btn" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="chevron-up" size={14} /></button>
-              <button type="button" className="icon-btn" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Icon name="chevron-down" size={14} /></button>
-              <button type="button" className="icon-btn" aria-label={`Remove step ${i + 1}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+              <button type="button" className="ds-icon-btn" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="chevron-up" size={14} /></button>
+              <button type="button" className="ds-icon-btn" aria-label={`Move step ${i + 1} down`} disabled={i === steps.length - 1} onClick={() => move(i, 1)}><Icon name="chevron-down" size={14} /></button>
+              <button type="button" className="ds-icon-btn" aria-label={`Remove step ${i + 1}`} onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
             </>}
           </li>
         ))}
