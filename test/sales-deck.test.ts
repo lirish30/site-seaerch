@@ -313,6 +313,16 @@ describe("buildDeck: a plan deal", () => {
     expect(strings(s).join("|")).not.toMatch(/founding/i);
   });
 
+  it("a snapshot row missing from the catalog (founding unknown) falls back to the frozen price", () => {
+    const line = (priceCents: number) => {
+      const snapshot = { ...PLAN, priceCents };
+      const i = planInput("wp_behind", true);
+      return strings(slide(buildDeck({ ...i, deal: { ...i.deal, priceSnapshot: [snapshot] }, catalog: [{ ...snapshot }] }), "plan")).join("|");
+    };
+    expect(line(12900)).toContain("Founding price for my first 10 clients, kept while you stay. $199 a month after that.");
+    expect(line(19900)).not.toMatch(/founding/i);
+  });
+
   it("the timeline has three rows", () => {
     const rows = (lt: LeadType) => (slide(buildDeck(planInput(lt, true)), "timeline").blocks.find((b) => b.type === "list") as Extract<DeckSlide["blocks"][number], { type: "list" }>).items;
     expect(rows("wp_behind")).toEqual([

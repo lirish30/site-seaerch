@@ -3,7 +3,7 @@ import type { CallRecap } from "../queue/callRecap";
 import type { Deal } from "../db/deals";
 import type { Package, PackageKey, PackageSnapshot } from "../db/packages";
 import type { Audit, Finding, Settings } from "../types";
-import { PLAN_KEY } from "../plan/terms";
+import { FOUNDING_SPOTS, PLAN_KEY, STANDARD_PRICE_CENTS } from "../plan/terms";
 import { monthlyAtStakeCents, type DiscoveryNotes, type LeadType } from "./notes";
 import { optionTotals, type Option } from "./options";
 
@@ -251,12 +251,14 @@ const BUILD: Record<DeckSlideKey, (c: Ctx) => DeckSlide | null> = {
     if (!s) return null;
     const row = c.input.catalog.find((p) => p.key === PLAN_KEY);
     const inc = c.includes(PLAN_KEY);
+    // The catalog row says so; a snapshot whose row is missing is judged by its frozen price.
+    const founding = row?.founding ?? s.priceCents < STANDARD_PRICE_CENTS;
     return {
       key: "plan", title: "One plan.",
       blocks: [
         eyebrow("Investment"),
         { type: "price", text: priceText(s), snapshot: snapshotFields(s) },
-        ...(row?.founding ? [text("Founding price for my first 10 clients, kept while you stay. $199 a month after that.", "fine")] : []),
+        ...(founding ? [text(`Founding price for my first ${FOUNDING_SPOTS} clients, kept while you stay. ${dollars(STANDARD_PRICE_CENTS)} a month after that.`, "fine")] : []),
         ...(inc.length ? [{ type: "list", items: inc.map((t) => ({ text: t })) } as DeckBlock] : []),
         text("Month to month. No contract, no setup fee. Your first month starts the work.", "lead"),
       ],
