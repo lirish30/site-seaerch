@@ -28,7 +28,7 @@ export default function Documents() {
   const provider = doc.value("business_name").trim() || doc.value("your_name").trim() || "the provider";
   // Every optional clause shows here (all packages, Care declined), so the reviewer reads the whole library once.
   const clauses = useMemo(() => clausesFor({
-    providerName: provider, clientName: "the client", keys: [...PACKAGE_KEYS], careDeclined: true,
+    providerName: provider, clientName: "the client", keys: [...PACKAGE_KEYS], careDeclined: true, founding: false,
     hourlyCents: hourly?.priceCents ?? 0, hourlyCareCents: hourly?.altPriceCents ?? null, config: { ...DEFAULT_DOCUMENTS_CONFIG, ...cfg },
   }), [provider, hourly, cfg.lateFeePercentMonthly]); // eslint-disable-line react-hooks/exhaustive-deps
   const num = (key: "lateFeePercentMonthly" | "expiryDays") => (e: React.ChangeEvent<HTMLInputElement>) => {

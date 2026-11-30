@@ -169,7 +169,7 @@ export function buildProposal(i: {
     schedule,
     careDeclined,
     clauses: clausesFor({
-      providerName: providerBusiness || i.settings.your_name.trim(), clientName: i.client.name.trim(), keys, careDeclined,
+      providerName: providerBusiness || i.settings.your_name.trim(), clientName: i.client.name.trim(), keys, careDeclined, founding: false,
       hourlyCents: i.catalogHourly.hourlyCents, hourlyCareCents: i.catalogHourly.hourlyCareCents, config: i.config,
     }),
     clauseLibraryVersion: CLAUSE_LIBRARY_VERSION,
