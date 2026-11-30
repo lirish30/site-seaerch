@@ -2,6 +2,7 @@ import type { PublicSubscription } from "../worker/billing/checkout";
 import type { GradeView } from "../worker/clients/grade";
 import type { ClientRecord, ClientRow } from "../worker/clients/record";
 import type { RoadmapStep } from "../worker/db/roadmap";
+import type { PlanCancellation } from "../worker/db/planCancellations";
 import type { Grade } from "../worker/db/grade";
 import type { AccessItem, AccessKey, AccessStatus, Site, SiteFields } from "../worker/db/sites";
 import type { CareRow, IncidentView, SiteMonitoringView } from "../worker/monitoring/fleet";
@@ -89,6 +90,8 @@ export const clientsApi = {
   moveStep: (id: string, stepId: string, dir: "up" | "down") =>
     api.post<{ roadmap: RoadmapStep[] }>(`/clients/${encodeURIComponent(id)}/roadmap/${encodeURIComponent(stepId)}/move`, { dir }).then((r) => r.roadmap),
   deleteStep: (id: string, stepId: string) => api.del<unknown>(`/clients/${encodeURIComponent(id)}/roadmap/${encodeURIComponent(stepId)}`),
+  /** Cancels the client's Siteline plan; a repeat returns the same cancellation. */
+  cancelPlan: (id: string) => api.post<{ cancellation: PlanCancellation }>(`/clients/${encodeURIComponent(id)}/plan/cancel`, {}).then((r) => r.cancellation),
 };
 
 /** The Studio (Plan 15): social posts from a draft to posted. A post comes back with how many pictures it has, never where they are kept; a picture is `imageUrl`. Nothing here posts anywhere. */

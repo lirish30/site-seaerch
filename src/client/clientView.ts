@@ -185,3 +185,14 @@ export function projectStatusLabel(p: { status: ProjectStatus; kind: ProjectKind
 export function clientLinkFor(lead: { id: string; lead_status: string }): string | null {
   return lead.lead_status === "won" ? `/clients/${encodeURIComponent(lead.id)}` : null;
 }
+
+/** The Plan card's work line: "Work starts 5 Jan 2027", or that no date is set. */
+export const planWorkLine = (workStartsOn: string | null): string => (workStartsOn ? `Work starts ${shortDate(workStartsOn, true)}` : "Work-start date not set");
+
+/** Whether cancelling today takes the refund path: before the work-start date, or with no date (work has not started without one). `today` is the owner's calendar date. */
+export const planBeforeWork = (workStartsOn: string | null, today: string): boolean => workStartsOn === null || today < workStartsOn;
+
+/** What "Cancel plan" asks before it runs: the path it will take. */
+export const planCancelConfirm = (workStartsOn: string | null, today: string): string => planBeforeWork(workStartsOn, today)
+  ? "Work hasn't started, so this ends the plan now and adds a task to refund the first month."
+  : "This stops billing at the end of the paid month and adds the export and takedown tasks.";

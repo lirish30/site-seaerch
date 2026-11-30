@@ -66,6 +66,7 @@ import "./approvals/changeOrderDraft";
 import "./approvals/invoiceSend";
 import "./approvals/subscriptionStart";
 import "./approvals/termNotice";
+import "./approvals/planCancelNotice";
 import "./approvals/invoiceReminder";
 import "./approvals/pauseNotice";
 import "./approvals/careUpdates";

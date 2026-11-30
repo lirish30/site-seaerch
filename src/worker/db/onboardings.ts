@@ -319,3 +319,9 @@ export async function isPlanOnboarding(db: D1Database, o: Onboarding): Promise<b
   const doc = await getDocument(db, o.documentId);
   return !!doc && isPlanKeys(doc.content.packages.map((p) => p.key));
 }
+
+/** The work-start date of the newest onboarding on a document (a Siteline plan welcome names it), or null when none is set. */
+export async function workStartsOnForDocument(db: D1Database, documentId: string): Promise<string | null> {
+  const r = await db.prepare(`SELECT work_starts_on FROM onboardings WHERE document_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).bind(documentId).first<{ work_starts_on: string | null }>();
+  return r?.work_starts_on ?? null;
+}

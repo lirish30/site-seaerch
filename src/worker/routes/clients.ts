@@ -7,6 +7,7 @@ import { getBusiness } from "../db/businesses";
 import { listMemos } from "../db/strategy";
 import { getGrades, setGrade } from "../db/grade";
 import { settleAccessItem } from "../db/onboardings";
+import { PlanCancelError, cancelPlan } from "../plan/cancel";
 import { RoadmapInputError, RoadmapNotFoundError, addStep, deleteStep, editStep, listRoadmap, moveStep } from "../db/roadmap";
 import {
   ACCESS_KEYS, SiteConflictError, SiteInputError, archiveSite, createSite, getSite, listAccess, setAccess, updateSite,
@@ -23,7 +24,7 @@ import { ACCESS_LABELS, cleanVaultName, isHttpUrl, noteProblem, vaultNameProblem
 
 /** Mounted at /api (behind requireAuth): /clients, /clients/:id, /clients/:id/sites, /sites/:id, /sites/:id/access/:key (and the same site routes under /clients/:id/sites/:siteId). */
 export const clientRoutes = new Hono<{ Bindings: Env }>();
-clientRoutes.onError((e, c) => (e instanceof SiteConflictError ? c.json({ error: e.message }, 409) : e instanceof RoadmapNotFoundError ? c.json(NOT_FOUND, 404) : e instanceof RoadmapInputError ? c.json({ error: e.message }, 400) : e instanceof SiteInputError ? c.json({ error: e.message }, 400) : ownerOnError(e, c)));
+clientRoutes.onError((e, c) => (e instanceof SiteConflictError || e instanceof PlanCancelError ? c.json({ error: e.message }, 409) : e instanceof RoadmapNotFoundError ? c.json(NOT_FOUND, 404) : e instanceof RoadmapInputError ? c.json({ error: e.message }, 400) : e instanceof SiteInputError ? c.json({ error: e.message }, 400) : ownerOnError(e, c)));
 
 const SHORT = 120;
 const URL_MAX = 300;
@@ -269,4 +270,11 @@ clientRoutes.post("/clients/:id/roadmap/:stepId/move", async (c) => {
   const businessId = c.req.param("id");
   if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
   return c.json({ roadmap: await moveStep(c.env.DB, businessId, c.req.param("stepId"), body.dir) });
+});
+
+// Cancel the client's Siteline plan: once per plan (a repeat returns the same cancellation). A client that does not exist is 404; a refusal (no plan, a plan already billing before its start date) is 409.
+clientRoutes.post("/clients/:id/plan/cancel", async (c) => {
+  const businessId = c.req.param("id");
+  if (!(await isClient(c.env.DB, businessId))) return c.json(NOT_FOUND, 404);
+  return c.json({ cancellation: await cancelPlan(c.env, businessId, new Date()) });
 });
