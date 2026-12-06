@@ -1,4 +1,5 @@
-import type { BulkAction, BulkResult, LeadStatus } from "./types";
+import { reasonLabel } from "./suppressionView";
+import type { BulkAction, BulkDeleteResult, BulkMarkResult, BulkResult, LeadStatus, SuppressionReason } from "./types";
 
 export const MAX_BULK = 200;
 /** How long the Undo button stays on screen. The server keeps the snapshot for 10 minutes; the button is meant for "oops, just now". */
@@ -55,4 +56,20 @@ export function bulkSummary(req: BulkRequest, r: BulkResult): string {
 export function undoSummary(r: { restored: number; skipped: number }): string {
   const left = r.skipped ? ` ${plural(r.skipped)} had been edited since, so ${r.skipped === 1 ? "it was" : "they were"} left as ${r.skipped === 1 ? "it is" : "they are"}.` : "";
   return `Undone: restored ${plural(r.restored)}.${left}`;
+}
+
+/** The sentence shown after Mark as. A mark is lifted under Suppressions in Settings, so there is no Undo button. */
+export function markSummary(reason: SuppressionReason, r: BulkMarkResult): string {
+  const left = r.skipped ? ` ${plural(r.skipped)} already marked or had no website or place ID to match on, so left alone.` : "";
+  return r.updated ? `Marked ${plural(r.updated)} as ${reasonLabel(reason).toLowerCase()}. Searches will skip ${r.updated === 1 ? "it" : "them"}.${left}` : `Nothing changed.${left}`;
+}
+
+/** The sentence shown after a bulk delete. */
+export function deleteSummary(r: BulkDeleteResult): string {
+  const kept = [
+    r.keptStarred ? `${r.keptStarred} starred (unstar first)` : "",
+    r.keptRecords ? `${r.keptRecords} with a signed document, onboarding, project or site record (archive those instead)` : "",
+  ].filter(Boolean).join(", ");
+  const left = kept ? ` Kept: ${kept}.` : "";
+  return r.deleted ? `Deleted ${plural(r.deleted)}.${left}` : `Nothing deleted.${left}`;
 }

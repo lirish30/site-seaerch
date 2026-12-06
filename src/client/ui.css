@@ -168,6 +168,7 @@ label.check { display:flex; gap:8px; align-items:center; font-weight:500; font-s
 .bulk-bar > strong { font-weight:500; } .bulk-bar .vr { width:1px; height:18px; background:var(--text-3); }
 .bulk-act { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 8px; border:0; border-radius:6px; background:none; color:inherit; font:400 13px/19px var(--font); cursor:pointer; white-space:nowrap; }
 .bulk-act:hover:not(:disabled) { background:rgb(255 255 255 / .12); } .bulk-act:disabled { opacity:.5; }
+.bulk-act.danger { color:#ff8f86; }
 .bulk-clear { margin-left:auto; border:0; background:none; padding:0; color:var(--text-3); font:400 13px/19px var(--font); cursor:pointer; } .bulk-clear:hover { color:inherit; background:none; }
 .bulk-bar .popover form { display:flex; gap:6px; padding:6px; flex-wrap:wrap; } .bulk-bar .popover input { padding:6px 8px; font-size:13px; }
 .bulk-note { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 14px; background:var(--bg-muted); border-bottom:1px solid var(--border); font-size:13px; }

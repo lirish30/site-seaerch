@@ -97,7 +97,7 @@ leadRoutes.get("/promising", async (c) => {
   return c.json(rankPromising(await leadRows(c.env.DB, quick.filter((b) => !hidden.has(b.id))), { minFit }));
 });
 
-// Batch triage. There is deliberately no bulk delete. Registered (with /filters) before /:id so these paths are not read as ids.
+// Batch triage. /bulk itself has no delete action (a delete is not undoable; see /bulk/delete below). Registered (with /filters) before /:id so these paths are not read as ids.
 const BulkBody = z.object({
   ids: z.array(z.string().min(1).max(100)).min(1).max(200),
   action: z.enum(["status", "archive", "restore", "tag", "untag", "star", "unstar"]),
@@ -125,6 +125,42 @@ leadRoutes.post("/bulk/undo", async (c) => {
   if (!p.success) return c.json({ error: "invalid" }, 400);
   const result = await undoBulk(c.env.DB, p.data.undoToken);
   return result === null ? c.json({ error: "Nothing to undo: it was already undone or took longer than 10 minutes." }, 404) : c.json(result);
+});
+
+// Bulk "Mark as" and bulk delete. They are separate from /bulk because neither is undoable with a snapshot: a mark is lifted under
+// Suppressions in Settings, and a delete is permanent. Each reports what it did and why the rest were left alone.
+const BulkIds = z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(200) });
+leadRoutes.post("/bulk/suppress", async (c) => {
+  const p = BulkIds.extend({ reason: Reason, note: Note }).safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return c.json({ error: "invalid" }, 400);
+  let updated = 0, skipped = 0;
+  for (const id of new Set(p.data.ids)) {
+    const b = await getBusiness(c.env.DB, id);
+    if (!b) { skipped++; continue; }
+    try {
+      const added = await suppressLead(c.env.DB, b, { reason: p.data.reason, note: p.data.note });
+      // A lead already on the list keeps its own reason, so it is counted as left alone and not logged again.
+      if (added > 0) { await logActivity(c.env.DB, id, "suppressed", [p.data.reason, p.data.note].filter(Boolean).join(": ")); updated++; } else skipped++;
+    } catch (e) {
+      if (e instanceof InvalidSuppression) { skipped++; continue; } // no website or place ID to match on
+      throw e;
+    }
+  }
+  return c.json({ updated, skipped });
+});
+
+leadRoutes.post("/bulk/delete", async (c) => {
+  const p = BulkIds.safeParse(await c.req.json().catch(() => null));
+  if (!p.success) return c.json({ error: "invalid" }, 400);
+  let deleted = 0, keptStarred = 0, keptRecords = 0, missing = 0;
+  for (const id of new Set(p.data.ids)) {
+    const b = await getBusiness(c.env.DB, id);
+    if (!b) { missing++; continue; }
+    if (b.starred_at) { keptStarred++; continue; } // like a bulk archive, a delete never sweeps up a starred lead
+    const refused = await deleteLeadChecked(c.env, id);
+    if (!refused) deleted++; else if (refused.status === 404) missing++; else keptRecords++;
+  }
+  return c.json({ deleted, skipped: keptStarred + keptRecords + missing, keptStarred, keptRecords });
 });
 
 // Saved list filters: `query` is the leads page's serialized filter state, opaque to the server.
@@ -293,20 +329,25 @@ leadRoutes.post("/:id/suppress", async (c) => {
   return c.json({ ok: true, added, suppressed: hit ? { reason: hit.reason, note: hit.note } : null });
 });
 
-leadRoutes.delete("/:id", async (c) => {
-  const id = c.req.param("id");
-  if (!(await getBusiness(c.env.DB, id))) return c.json({ error: "not found" }, 404);
+/** Deletes one lead unless something we must keep hangs off it. Returns null on success, else why it stayed. Shared by the single and bulk delete. */
+async function deleteLeadChecked(env: Env, id: string): Promise<{ status: 404 | 409; error: string } | null> {
+  if (!(await getBusiness(env.DB, id))) return { status: 404, error: "not found" };
   // A sent or signed proposal is a record we keep (e-signature retention): the lead stays while one exists.
-  if (await hasNonDraftDocument(c.env.DB, id)) return c.json({ error: "this lead has signed documents" }, 409);
+  if (await hasNonDraftDocument(env.DB, id)) return { status: 409, error: "this lead has signed documents" };
   // An onboarding is kept the same way: it hangs off the lead and its deal, so the lead is archived, not deleted.
-  if (await hasOnboarding(c.env.DB, id)) return c.json({ error: "this lead has an onboarding" }, 409);
+  if (await hasOnboarding(env.DB, id)) return { status: 409, error: "this lead has an onboarding" };
   // So is a project (with its tasks, time and change orders): the lead is archived, never deleted.
-  if (await hasProject(c.env.DB, id)) return c.json({ error: "this lead has a project" }, 409);
+  if (await hasProject(env.DB, id)) return { status: 409, error: "this lead has a project" };
   // And a site record (with its access checklist): the lead is archived, never deleted.
-  if (await hasSite(c.env.DB, id)) return c.json({ error: "this lead has a site record" }, 409);
-  await deleteBusiness(c.env.DB, id, c.env.RAW);
-  await cancelTasksFor(c.env.DB, "lead", id); // Claude work still queued for this lead (an AI review, say) is closed, so nobody does it
-  return c.json({ ok: true });
+  if (await hasSite(env.DB, id)) return { status: 409, error: "this lead has a site record" };
+  await deleteBusiness(env.DB, id, env.RAW);
+  await cancelTasksFor(env.DB, "lead", id); // Claude work still queued for this lead (an AI review, say) is closed, so nobody does it
+  return null;
+}
+
+leadRoutes.delete("/:id", async (c) => {
+  const refused = await deleteLeadChecked(c.env, c.req.param("id"));
+  return refused ? c.json({ error: refused.error }, refused.status) : c.json({ ok: true });
 });
 
 const PersonBody = z.object({

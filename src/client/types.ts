@@ -97,10 +97,14 @@ export interface ImportCommitResult {
   warnings?: string[];
 }
 
-/** POST /api/leads/bulk. There is no delete action. */
+/** POST /api/leads/bulk. Delete and Mark as are separate, non-undoable endpoints (see BulkMarkResult, BulkDeleteResult). */
 export type BulkAction = "status" | "archive" | "restore" | "tag" | "untag" | "star" | "unstar";
 /** `keptStarred`: starred leads a bulk archive left alone (they are also counted in `skipped`). */
 export interface BulkResult { updated: number; skipped: number; keptStarred?: number; undoToken: string | null; }
+/** POST /api/leads/bulk/suppress: `updated` leads were marked; `skipped` were already marked, gone, or have no website or place ID to match on. */
+export interface BulkMarkResult { updated: number; skipped: number; }
+/** POST /api/leads/bulk/delete: starred leads and leads with signed documents, an onboarding, a project or a site record are kept. */
+export interface BulkDeleteResult { deleted: number; skipped: number; keptStarred: number; keptRecords: number; }
 /** POST /api/leads/bulk/undo: `skipped` leads were edited since the bulk change and were left alone. */
 export interface UndoResult { restored: number; skipped: number; }
 export interface SavedFilter { id: string; name: string; query: string; created_at: string; }

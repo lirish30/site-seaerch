@@ -90,6 +90,10 @@
 .sp-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:12px; background:var(--bg-surface); flex:none; }
 .sp-table { min-width:760px; font-size:13px; line-height:19px; }
 .sp-row { display:grid; grid-template-columns:minmax(0,364fr) 100px 130px minmax(0,300fr) 110px; column-gap:12px; align-items:center; box-sizing:border-box; min-height:62px; padding:12px 16px; border-bottom:1px solid var(--border); }
+.sp-sel .sp-row { grid-template-columns:20px minmax(0,364fr) 100px 130px minmax(0,300fr) 110px; }
+.sp-check { display:flex; align-items:center; }
+.sp-row.selected { background:var(--signal-soft); }
+.sp-bulk { margin-bottom:8px; } .sp-bulk:empty { display:none; } .sp-bulk .bulk-bar { border-radius:10px; }
 .sp-row:last-child { border-bottom-color:transparent; }
 .sp-row:not(.sp-head):hover { background:var(--bg-muted); }
 .sp-head { min-height:36px; padding-top:0; padding-bottom:0; background:var(--bg-muted); font:500 12px/16px var(--font); color:var(--text-2); }

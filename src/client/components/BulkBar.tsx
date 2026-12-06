@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { STAGE_LABEL } from "../leadView";
 import Icon from "./Icon";
 import { api, ApiError } from "../api";
-import { bulkSummary, normalizeTag, undoSummary, UNDO_VISIBLE_MS, type BulkRequest } from "../bulkView";
-import { STATUSES, type BulkResult, type LeadStatus, type UndoResult } from "../types";
+import { bulkSummary, deleteSummary, markSummary, normalizeTag, undoSummary, UNDO_VISIBLE_MS, type BulkRequest } from "../bulkView";
+import { REASONS, reasonLabel } from "../suppressionView";
+import { STATUSES, type BulkDeleteResult, type BulkMarkResult, type BulkResult, type LeadStatus, type SuppressionReason, type UndoResult } from "../types";
 
 // A 4xx carries a message written for the user; anything else (a 5xx, a dropped connection) gets the caller's plain wording.
 const friendly = (e: unknown, fallback: string) => (e instanceof ApiError && e.status < 500 && e.message ? e.message : fallback);
 
 /**
- * The selection bar: set status, star/unstar, archive/restore, tag. After an action it keeps an Undo button for 10 seconds.
- * A failed request shows its error here and leaves the selection as it was. There is no delete action.
+ * The selection bar: set status, star/unstar, archive/restore, tag, mark as (not a fit, client, ...) and delete. After the undoable
+ * actions it keeps an Undo button for 10 seconds; Mark as is lifted under Suppressions in Settings and Delete asks first and cannot be undone.
+ * A failed request shows its error here and leaves the selection as it was.
  */
 export default function BulkBar({ selected, archivedView = false, allStarred = false, onClear, onDone }: {
   selected: string[]; archivedView?: boolean; allStarred?: boolean; onClear: () => void;
@@ -20,7 +22,7 @@ export default function BulkBar({ selected, archivedView = false, allStarred = f
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [tag, setTag] = useState("");
-  const [menu, setMenu] = useState<"stage" | "tag" | null>(null);
+  const [menu, setMenu] = useState<"stage" | "tag" | "mark" | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   // The two small menus close on an outside click or Escape.
   useEffect(() => {
@@ -54,6 +56,35 @@ export default function BulkBar({ selected, archivedView = false, allStarred = f
       await refresh();
     } catch (e) {
       if (alive.current) setErr(friendly(e, "Couldn't apply that. Nothing was changed; your selection is still here. Try again."));
+    } finally { if (alive.current) setBusy(false); }
+  };
+
+  // Mark as and Delete are not snapshot-undoable, so they get their own runners and a plain note with no Undo button.
+  const finish = async (text: string, changed: number) => {
+    setNote({ text, token: null });
+    if (changed) onClear();
+    await refresh();
+  };
+  const mark = async (reason: SuppressionReason) => {
+    if (busy || !selected.length) return;
+    if (!window.confirm(`Mark ${selected.length} lead${selected.length === 1 ? "" : "s"} as ${reasonLabel(reason).toLowerCase()}? Searches will skip them, and their draft and export buttons will be turned off. You can undo this under Suppressions in Settings.`)) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await api.post<BulkMarkResult>("/leads/bulk/suppress", { ids: selected, reason });
+      if (alive.current) await finish(markSummary(reason, r), r.updated);
+    } catch (e) {
+      if (alive.current) setErr(friendly(e, "Couldn't mark those. Nothing was changed; your selection is still here. Try again."));
+    } finally { if (alive.current) setBusy(false); }
+  };
+  const remove = async () => {
+    if (busy || !selected.length) return;
+    if (!window.confirm(`Permanently delete ${selected.length} lead${selected.length === 1 ? "" : "s"} and their audits, drafts and notes? This can't be undone. Starred leads, and leads with a signed document, onboarding, project or site record, are kept.`)) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await api.post<BulkDeleteResult>("/leads/bulk/delete", { ids: selected });
+      if (alive.current) await finish(deleteSummary(r), r.deleted);
+    } catch (e) {
+      if (alive.current) setErr(friendly(e, "Couldn't delete those. Nothing was changed; your selection is still here. Try again."));
     } finally { if (alive.current) setBusy(false); }
   };
 
@@ -103,6 +134,15 @@ export default function BulkBar({ selected, archivedView = false, allStarred = f
             )}
           </span>
           <button className="bulk-act" disabled={busy} title={archivedView ? undefined : "Starred leads are left alone. Unstar them first to archive them."} onClick={() => run({ action: archivedView ? "restore" : "archive" })}><Icon name="copy" size={14} />{archivedView ? "Restore" : "Archive"}</button>
+          <span className="bulk-menu">
+            <button className="bulk-act" disabled={busy} aria-expanded={menu === "mark"} aria-haspopup="menu" onClick={() => setMenu(menu === "mark" ? null : "mark")}><Icon name="ban" size={14} />Mark as</button>
+            {menu === "mark" && (
+              <div className="popover" role="menu" aria-label="Mark as">
+                {REASONS.map((r) => <button key={r} className="pop-item" role="menuitem" onClick={() => { setMenu(null); void mark(r); }}>{reasonLabel(r)}</button>)}
+              </div>
+            )}
+          </span>
+          <button className="bulk-act danger" disabled={busy} title="Permanently deletes the selected leads. Starred leads are kept." onClick={() => void remove()}><Icon name="x" size={14} />Delete</button>
           <button className="bulk-clear" disabled={busy} onClick={() => { onClear(); setErr(""); setMenu(null); }}>Clear selection</button>
         </div>
       )}
