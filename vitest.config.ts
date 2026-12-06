@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
 
 export default defineConfig(async () => {
@@ -18,6 +18,10 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ["./test/apply-migrations.ts"] },
+    test: {
+      setupFiles: ["./test/apply-migrations.ts"],
+      // .claude/worktrees holds full copies of this repo; without this every test runs 5x against stale code.
+      exclude: [...configDefaults.exclude, ".claude/**"],
+    },
   };
 });
