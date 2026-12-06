@@ -105,7 +105,7 @@ export default function SearchDetail() {
           <h2>{running ? "Results so far" : "Results"}</h2>
           <span>{running ? "New results appear as each site is audited" : leads.length ? `${leads.length} ${leads.length === 1 ? "business" : "businesses"}` : ""}</span>
         </div>
-        <SearchResults rows={leads} running={running} />
+        <SearchResults rows={leads} running={running} onChanged={refresh} />
       </div>
     </div>
   );
