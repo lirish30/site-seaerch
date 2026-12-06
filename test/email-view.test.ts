@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { emptySignature, gapsMessage, isBlankSignature, mailtoHref, profileGaps, purposeSwitchNotice, readSignature, snippet, variantTitle, wordCount, writeSignature } from "../src/client/emailView";
+import { draftStateLine, emptySignature, isBlankSignature, mailtoHref, readSignature, snippet, variantTitle, wordCount, writeSignature } from "../src/client/emailView";
 
 describe("signature editing", () => {
   it("reads nothing, junk and partial data as a usable empty or partial signature", () => {
@@ -23,23 +23,6 @@ describe("signature editing", () => {
   });
 });
 
-describe("profileGaps", () => {
-  const full = { role_title: "Dev", bio: "Bio", goal_line: "Full-time" };
-  it("lists what a full-time email still lacks", () => {
-    expect(profileGaps("full_time", {}, 0)).toEqual(["your role", "a short bio", "what you're looking for", "at least one work sample"]);
-    expect(profileGaps("full_time", full, 0)).toEqual(["at least one work sample"]);
-    expect(profileGaps("full_time", full, 2)).toEqual([]);
-  });
-  it("asks nothing of a freelance email", () => {
-    expect(profileGaps("freelance", {}, 0)).toEqual([]);
-  });
-  it("reads as a sentence", () => {
-    expect(gapsMessage([])).toBe("");
-    expect(gapsMessage(["your role"])).toBe("Add your role in Settings so the email can talk about real work.");
-    expect(gapsMessage(["your role", "a short bio", "a work sample"])).toBe("Add your role, a short bio and a work sample in Settings so the email can talk about real work.");
-  });
-});
-
 describe("small helpers", () => {
   it("counts words and trims snippets", () => {
     expect(wordCount("")).toBe(0);
@@ -56,16 +39,14 @@ describe("small helpers", () => {
   });
 });
 
-describe("purposeSwitchNotice", () => {
-  it("says nothing while the draft matches the chosen purpose", () => {
-    expect(purposeSwitchNotice("full_time", "full_time")).toBeNull();
-    expect(purposeSwitchNotice("freelance", "freelance")).toBeNull();
+describe("draftStateLine", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+  it("says what the queued draft is waiting for", () => {
+    expect(draftStateLine({ state: "queued", since: "2026-11-18T11:00:00Z" }, now)).toBe("Waiting for Claude. It will be written in your next queue session.");
+    expect(draftStateLine({ state: "claimed", since: "2026-11-18T11:59:00Z" }, now)).toBe("Claude is writing this now.");
   });
-  it("explains that quick rewrites keep the draft's purpose and how to switch", () => {
-    const n = purposeSwitchNotice("freelance", "full_time")!;
-    expect(n).toContain("freelance work");
-    expect(n).toContain("full-time role");
-    expect(n).toMatch(/Quick rewrites keep that/);
-    expect(n).toMatch(/Write new options/);
+  it("is empty when nothing is queued, and for a state it does not know", () => {
+    expect(draftStateLine({ state: "idle", since: null }, now)).toBe("");
+    expect(draftStateLine({ state: "weird", since: null }, now)).toBe("");
   });
 });

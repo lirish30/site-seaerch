@@ -1,27 +1,36 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { sectionOf, sidebarOf, stageCounts, type Section } from "../navView";
 import { parseView, serializeView, viewRows } from "../savedFilters";
 import { initials } from "../scoreView";
 import { isDraftReady } from "../leadFilters";
-import { TODAY_KIND_LABEL } from "../todayView";
+import { itemLink, TODAY_KIND_LABEL } from "../todayView";
 import type { LeadRow, OutreachCounts, SavedFilter, TodayItem } from "../types";
 import Icon, { LogoMark, type IconName } from "./Icon";
 import { SideGroup, SideItem, SideTitle, SidebarCollapse } from "./sidebars/parts";
 import FindSidebar from "./sidebars/FindSidebar";
 import HomeSidebar from "./sidebars/HomeSidebar";
 import SettingsSidebar from "./sidebars/SettingsSidebar";
+import WorkSidebar from "./sidebars/WorkSidebar";
+import { ClientsSidebar, MoneySidebar, SalesSidebar } from "./sidebars/SectionSidebars";
+import TimerWidget from "./TimerWidget";
 
 /** Anything that changes a lead (a bulk edit, a star, a stage) fires this so the sidebar's counts refresh. */
 export const LEADS_CHANGED = "leads:changed";
 export const announceLeadsChanged = () => window.dispatchEvent(new Event(LEADS_CHANGED));
 
-const RAIL: { section: Section; to: string; label: string; icon: IconName }[] = [
+/** The rail in three groups (Figma): your day, finding work, running it. A divider sits after the last item of each group. */
+const RAIL: { section: Section; to: string; label: string; icon: IconName; divider?: boolean }[] = [
   { section: "home", to: "/today", label: "Home", icon: "home" },
+  { section: "approvals", to: "/approvals", label: "Approvals", icon: "inbox", divider: true },
   { section: "leads", to: "/leads", label: "Leads", icon: "users" },
   { section: "find", to: "/", label: "Find", icon: "radar" },
-  { section: "outreach", to: "/outreach", label: "Outreach", icon: "mail" },
+  { section: "outreach", to: "/outreach", label: "Outreach", icon: "mail", divider: true },
+  { section: "sales", to: "/pipeline", label: "Sales", icon: "kanban" },
+  { section: "clients", to: "/clients", label: "Clients", icon: "building" },
+  { section: "work", to: "/projects", label: "Work", icon: "briefcase" },
+  { section: "money", to: "/money", label: "Money", icon: "card" },
 ];
 
 const STAGES: { key: "new" | "reviewed" | "contacted" | "replied" | "won" | "lost"; label: string; icon: IconName }[] = [
@@ -81,9 +90,10 @@ function LeadsSidebar() {
 }
 
 function OutreachSidebar() {
-  const { search } = useLocation();
+  const { pathname, search } = useLocation();
   const p = new URLSearchParams(search);
-  const view = p.get("view") ?? "drafts", purpose = p.get("purpose");
+  const onQueue = pathname === "/outreach";
+  const view = p.get("view") ?? "drafts";
   const [counts, setCounts] = useState<OutreachCounts | null>(null);
   useEffect(() => {
     const load = () => api.get<{ counts: OutreachCounts }>("/outreach?counts=1").then((r) => setCounts(r.counts)).catch(() => setCounts(null));
@@ -91,17 +101,15 @@ function OutreachSidebar() {
     window.addEventListener(LEADS_CHANGED, load);
     return () => window.removeEventListener(LEADS_CHANGED, load);
   }, []);
-  const drafts = view === "drafts" && !purpose;
+  const drafts = onQueue && view === "drafts";
   return (
     <>
       <SideTitle title="Outreach" />
       <SideItem to="/outreach" icon="mail" label="Drafts ready" count={counts?.drafts} active={drafts} />
-      <SideItem to="/outreach?view=followups" icon="clock" label="Follow-ups due" count={counts?.followups} active={view === "followups"} />
-      <SideItem to="/outreach?view=contacted" icon="send" label="Contacted" count={counts?.contacted} active={view === "contacted"} />
-      <SideItem to="/outreach?view=replied" icon="inbox" label="Replied" count={counts?.replied} active={view === "replied"} />
-      <p className="side-head static">Purpose</p>
-      <SideItem to="/outreach?view=drafts&purpose=full_time" icon="briefcase" label="Full-time role" count={counts?.full_time} active={view === "drafts" && purpose === "full_time"} />
-      <SideItem to="/outreach?view=drafts&purpose=freelance" icon="zap" label="Freelance work" count={counts?.freelance} active={view === "drafts" && purpose === "freelance"} />
+      <SideItem to="/outreach?view=followups" icon="clock" label="Follow-ups due" count={counts?.followups} active={onQueue && view === "followups"} />
+      <SideItem to="/outreach?view=contacted" icon="send" label="Contacted" count={counts?.contacted} active={onQueue && view === "contacted"} />
+      <SideItem to="/outreach?view=replied" icon="inbox" label="Replied" count={counts?.replied} active={onQueue && view === "replied"} />
+      <SideItem to="/studio" icon="image" label="Studio posts" active={pathname === "/studio"} />
       <div className="side-spacer" />
       <SideItem to="/settings" icon="sliders" label="Email voice" active={false} />
       <SideItem to="/settings" icon="pen" label="Signature" active={false} />
@@ -145,7 +153,7 @@ function Bell() {
         <div className="popover rail-left" role="dialog" aria-label="Today">
           <h4>Today</h4>
           {items && items.length > 0 ? items.slice(0, 6).map((i) => (
-            <Link key={i.id} className="pop-item" to={`/leads/${i.businessId}`} onClick={() => setOpen(false)}><span>{i.businessName}</span><small>{TODAY_KIND_LABEL[i.kind]}</small></Link>
+            <Link key={i.id} className="pop-item" to={i.kind === "billing_attention" || i.kind === "access_missing" || i.kind === "site_incident" || i.kind === "care_edit_hours" || i.kind === "seo_waiting" || i.kind === "ladder_due" ? itemLink(i)! : `/leads/${i.businessId}`} onClick={() => setOpen(false)}><span>{i.businessName}</span><small>{TODAY_KIND_LABEL[i.kind]}</small></Link>
           )) : <p className="pop-empty">Nothing needs you today.</p>}
           <hr />
           <Link className="pop-item" to="/today" onClick={() => setOpen(false)}>Open Home<Icon name="arrow-right" size={14} /></Link>
@@ -190,7 +198,18 @@ function useSidebarCollapse() {
   return { collapsed, toggle };
 }
 
-const SIDEBAR_LABEL = { leads: "Leads views", outreach: "Outreach", find: "Find", home: "Home", settings: "Settings" } as const;
+const SIDEBAR_LABEL = { leads: "Leads views", outreach: "Outreach", find: "Find", home: "Home", sales: "Sales", clients: "Clients", work: "Work", money: "Money", settings: "Settings" } as const;
+
+/** How many approvals wait for you, for the count on the rail. Re-read when the page changes. */
+function usePendingApprovals(pathname: string): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api.get<{ items: unknown[] }>("/approvals?status=pending").then((r) => { if (live) setN(Array.isArray(r.items) ? r.items.length : 0); }).catch(() => {});
+    return () => { live = false; };
+  }, [pathname]);
+  return n;
+}
 
 /** Icon rail, the section's sidebar (where it has one) and the floating white content panel. */
 export default function Shell({ children }: { children: ReactNode }) {
@@ -198,16 +217,22 @@ export default function Shell({ children }: { children: ReactNode }) {
   const section = sectionOf(pathname);
   const sidebar = sidebarOf(pathname);
   const collapse = useSidebarCollapse();
+  const pending = usePendingApprovals(pathname);
   return (
     <div className={`app${sidebar && collapse.collapsed ? " sb-collapsed" : ""}`}>
       <nav className="rail" aria-label="Sections">
         <Link to="/today" className="rail-logo" aria-label="Site Search home"><LogoMark /></Link>
         {RAIL.map((r) => (
-          <NavLink key={r.section} to={r.to} className={`rail-btn${section === r.section ? " active" : ""}`} aria-label={r.label} title={r.label} aria-current={section === r.section ? "page" : undefined}>
-            <Icon name={r.icon} size={18} />
-          </NavLink>
+          <Fragment key={r.section}>
+            <NavLink to={r.to} className={`rail-btn${section === r.section ? " active" : ""}`} aria-label={r.section === "approvals" && pending ? `Approvals: ${pending} waiting` : r.label} title={r.label} aria-current={section === r.section ? "page" : undefined}>
+              <Icon name={r.icon} size={18} />
+              {r.section === "approvals" && pending > 0 && <span className="rail-count">{pending > 99 ? "99+" : pending}</span>}
+            </NavLink>
+            {r.divider && <span className="rail-div" aria-hidden="true" />}
+          </Fragment>
         ))}
         <div className="rail-spacer" />
+        <TimerWidget />
         <Bell />
         <NavLink to="/settings" className={`rail-btn${section === "settings" ? " active" : ""}`} aria-label="Settings" title="Settings" aria-current={section === "settings" ? "page" : undefined}>
           <Icon name="sliders" size={18} />
@@ -217,12 +242,12 @@ export default function Shell({ children }: { children: ReactNode }) {
       {sidebar && (
         <SidebarCollapse.Provider value={collapse}>
           <div className="sb-wrap">
-            <aside className="sidebar" aria-label={SIDEBAR_LABEL[sidebar]}>{sidebar === "leads" ? <LeadsSidebar /> : sidebar === "outreach" ? <OutreachSidebar /> : sidebar === "home" ? <HomeSidebar /> : sidebar === "settings" ? <SettingsSidebar /> : <FindSidebar />}</aside>
+            <aside className="sidebar" aria-label={SIDEBAR_LABEL[sidebar]}>{{ leads: <LeadsSidebar />, outreach: <OutreachSidebar />, home: <HomeSidebar />, sales: <SalesSidebar />, clients: <ClientsSidebar />, work: <WorkSidebar />, money: <MoneySidebar />, settings: <SettingsSidebar />, find: <FindSidebar /> }[sidebar]}</aside>
             <button type="button" className="sb-edge" tabIndex={-1} aria-hidden="true" title={collapse.collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={collapse.toggle} />
           </div>
         </SidebarCollapse.Provider>
       )}
-      <main className={`panel${section === "outreach" ? " fixed" : ""}`}>{children}</main>
+      <main className={`panel${pathname === "/outreach" ? " fixed" : ""}`}>{children}</main>
     </div>
   );
 }

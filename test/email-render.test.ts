@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { escapeHtml, parseSignature, renderSignatureHtml, renderSignatureText, safeImageUrl, safeUrl } from "../src/worker/email/signature";
 import { bodyToHtml, composeEmail, footerLines } from "../src/worker/email/render";
-import { buildMime } from "../src/worker/google/api";
 import type { Settings, Signature } from "../src/worker/types";
 
 const sig: Signature = {
@@ -13,7 +12,7 @@ const base = {
   your_name: "Logan Irish", business_name: "", contact_email: "", services_blurb: "", signature: "Logan Irish\nIrish Web",
   physical_address: "123 Main St, Boise, ID 83702", opt_out_line: "Reply 'no thanks' and I won't follow up.", tone_notes: "",
   monthly_spend_limit_usd: 25, tone_preset: "friendly_local", email_length: "short", cta_style: "mini_audit", logo_url: "",
-  role_title: "", bio: "", availability: "", resume_url: "", goal_line: "", signature_json: "", default_purpose: "full_time",
+  role_title: "", bio: "", availability: "", resume_url: "", goal_line: "", signature_json: "",
 } as Settings;
 const dec = (s: string) => Buffer.from(s.replace(/\r\n/g, ""), "base64").toString();
 
@@ -125,30 +124,35 @@ describe("composeEmail", () => {
   });
 });
 
-describe("buildMime with html", () => {
-  it("is multipart/alternative with text first and html last", () => {
-    const m = buildMime({ to: "ann@ace.com", subject: "Hi", body: "plain body", html: "<p>html body</p>" });
-    const boundary = /multipart\/alternative; boundary="([^"]+)"/.exec(m)![1];
-    const parts = m.split(`--${boundary}`).slice(1, -1);
-    expect(parts).toHaveLength(2);
-    expect(parts[0]).toContain("text/plain");
-    expect(dec(parts[0].split("\r\n\r\n")[1])).toBe("plain body");
-    expect(parts[1]).toContain("text/html");
-    expect(dec(parts[1].split("\r\n\r\n")[1])).toBe("<p>html body</p>");
+describe("composeEmail hero", () => {
+  const hero = { src: "https://go.x.test/api/public/report/tok/media/preview.gif", href: "https://go.x.test/r/tok", alt: "Video audit for Acme" };
+  const draft = { subject: "Hi", body: "Hi Dana,\n\nI made a video.", include_footer: true };
+
+  it("no hero gives identical output", () => {
+    const plain = composeEmail(base, draft);
+    expect(composeEmail(base, { ...draft, hero: undefined })).toEqual(plain);
+    expect(plain.html).not.toContain("<img");
+    expect(plain.text).not.toContain("Watch it here");
   });
 
-  it("nests the alternative inside multipart/mixed when a PDF is attached", () => {
-    const m = buildMime({ to: null, subject: "Hi", body: "b", html: "<p>h</p>", attachment: { name: "r.pdf", bytes: new Uint8Array([1, 2, 3]) } });
-    expect(m).toMatch(/Content-Type: multipart\/mixed; boundary="ss_/);
-    expect(m).toMatch(/Content-Type: multipart\/alternative/);
-    expect(m).toContain('Content-Type: application/pdf; name="r.pdf"');
-    expect(m.indexOf("multipart/mixed")).toBeLessThan(m.indexOf("multipart/alternative"));
-    expect(m.indexOf("multipart/alternative")).toBeLessThan(m.indexOf("application/pdf"));
+  it("hero image sits after the body and before the signature", () => {
+    const { html } = composeEmail({ ...base, signature_json: JSON.stringify(sig) }, { ...draft, hero });
+    const img = html.indexOf(`<img src="${hero.src}"`);
+    expect(img).toBeGreaterThan(html.indexOf("I made a video."));
+    expect(img).toBeLessThan(html.indexOf("Logan Irish"));
+    expect(html).toContain(`<a href="${hero.href}"`);
+    expect(html).toContain('width="480"');
+    expect(html).toContain('alt="Video audit for Acme"');
   });
 
-  it("without html stays the old plain-text message", () => {
-    const m = buildMime({ to: "a@b.com", subject: "Hi", body: "plain" });
-    expect(m).not.toContain("multipart");
-    expect(dec(m.split("\r\n\r\n")[1])).toBe("plain");
+  it("plain text carries the watch line", () => {
+    const { text } = composeEmail(base, { ...draft, hero });
+    expect(text).toBe(`Hi Dana,\n\nI made a video.\n\nWatch it here: ${hero.href}\n\nLogan Irish\nIrish Web\n\n123 Main St, Boise, ID 83702\nReply 'no thanks' and I won't follow up.`);
+  });
+
+  it("alt text is escaped", () => {
+    const { html } = composeEmail(base, { ...draft, hero: { ...hero, alt: `Video audit for "Bob" <b>& Sons'` } });
+    expect(html).toContain('alt="Video audit for &quot;Bob&quot; &lt;b&gt;&amp; Sons&#39;"');
+    expect(html).not.toContain("<b>");
   });
 });

@@ -1,12 +1,16 @@
+import { realDraftSql } from "./drafts";
 import type { Business, LeadStatus, Listing, ScanStage } from "../types";
 import { isSocialOnlyUrl } from "../crawler/extract";
 import { namesSimilar } from "../import/names";
 import { activityStmt } from "./activity";
+import { liveProjectSql } from "./projects";
+import { CARE_SUBSCRIPTION_SQL } from "./monitoring";
+import { deleteDraftDocumentStmts } from "./documents";
 
 export function domainOf(url: string | null): string | null {
   if (!url) return null;
   try {
-    const u = new URL(url.startsWith("http") ? url : `https://${url}`);
+    const u = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
     return u.hostname.toLowerCase().replace(/^www\./, "");
   } catch {
     return null;
@@ -114,19 +118,27 @@ export type TodayCandidate = Business & { latest_draft_at: string | null; latest
 
 /**
  * Non-archived leads that could produce a Today item as of `nowIso`, from one query: a due follow-up, a new/reviewed lead with a draft,
- * a contacted/replied lead with a deal value, a starred open lead, or a quick-scanned lead whose latest audit scores at least `minQuickScore`.
+ * a contacted/replied lead with a deal value, a starred open lead, a quick-scanned lead whose latest audit scores at least `minQuickScore`, a sent proposal waiting, an open real onboarding, a real live project, an open invoice or billing hold, or an open incident on a real, live site with an address, or a post-launch ladder step that is due.
  * The draft time and latest score are sub-selects so no per-lead query is needed; the caller applies the finer rules.
  */
 export async function listTodayCandidates(db: D1Database, nowIso: string, minQuickScore: number): Promise<TodayCandidate[]> {
   const open = `lead_status NOT IN ('won','lost','skip')`;
   const latestScore = `(SELECT a.score FROM audits a WHERE a.business_id = businesses.id ORDER BY a.created_at DESC LIMIT 1)`;
-  const sql = `SELECT *, (SELECT MAX(d.created_at) FROM drafts d WHERE d.business_id = businesses.id) AS latest_draft_at, ${latestScore} AS latest_score
+  const sql = `SELECT *, (SELECT MAX(d.created_at) FROM drafts d WHERE d.business_id = businesses.id AND ${realDraftSql("d.")}) AS latest_draft_at, ${latestScore} AS latest_score
     FROM businesses WHERE archived_at IS NULL AND (
       (follow_up_at IS NOT NULL AND follow_up_at <= ? AND ${open})
-      OR (lead_status IN ('new','reviewed') AND EXISTS (SELECT 1 FROM drafts d WHERE d.business_id = businesses.id))
+      OR (lead_status IN ('new','reviewed') AND EXISTS (SELECT 1 FROM drafts d WHERE d.business_id = businesses.id AND ${realDraftSql("d.")}))
       OR (lead_status IN ('contacted','replied') AND deal_value IS NOT NULL)
       OR (starred_at IS NOT NULL AND ${open})
       OR (scan_stage = 'quick' AND ${open} AND ${latestScore} >= ?)
+      OR EXISTS (SELECT 1 FROM deals dl JOIN documents doc ON doc.deal_id = dl.id WHERE dl.business_id = businesses.id AND dl.stage = 'proposal_sent' AND doc.status IN ('sent','viewed'))
+      OR EXISTS (SELECT 1 FROM onboardings ob WHERE ob.business_id = businesses.id AND ob.closed_at IS NULL AND ob.test = 0)
+      OR EXISTS (SELECT 1 FROM projects pr WHERE pr.business_id = businesses.id AND ${liveProjectSql("pr")} AND pr.test = 0)
+      OR EXISTS (SELECT 1 FROM invoices iv WHERE iv.business_id = businesses.id AND iv.test = 0 AND iv.status IN ('draft','open','failed'))
+      OR EXISTS (SELECT 1 FROM billing_holds bh WHERE bh.business_id = businesses.id AND bh.lifted_at IS NULL)
+      OR ${CARE_SUBSCRIPTION_SQL("businesses")}
+      OR EXISTS (SELECT 1 FROM ladder_steps ls WHERE ls.business_id = businesses.id AND ls.status = 'due')
+      OR EXISTS (SELECT 1 FROM site_incidents si JOIN sites st ON st.id = si.site_id WHERE si.business_id = businesses.id AND si.closed_at IS NULL AND st.test = 0 AND st.archived_at IS NULL AND st.url IS NOT NULL AND st.url <> '')
     ) ORDER BY created_at, id`;
   const res = (await db.prepare(sql).bind(nowIso, minQuickScore).all<BusinessRow & { latest_draft_at: string | null; latest_score: number | null }>()).results;
   return res.map((r) => ({ ...fromBusinessRow(r), latest_draft_at: r.latest_draft_at ?? null, latest_score: r.latest_score ?? null }));
@@ -149,14 +161,35 @@ export async function setArchived(db: D1Database, id: string, archived: boolean)
   return (await getBusiness(db, id))!;
 }
 
-/** Permanently removes a lead and everything recorded about it. Raw crawl files in R2 are left to expire. */
-export async function deleteBusiness(db: D1Database, id: string) {
+/** Deletes every object under a prefix, a page of the listing at a time. */
+async function deleteByPrefix(raw: R2Bucket, prefix: string): Promise<void> {
+  let cursor: string | undefined;
+  do {
+    const page = await raw.list({ prefix, cursor });
+    const keys = page.objects.map((o) => o.key);
+    for (let i = 0; i < keys.length; i += 1000) await raw.delete(keys.slice(i, i + 1000)); // R2 takes at most 1000 keys per delete
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+}
+
+/**
+ * Permanently removes a lead and everything recorded about it. Raw crawl files in R2 are left to expire. With `raw`, the lead's video files
+ * (`video/<videoId>/**`: screenshots of the prospect's site, the owner's own recordings, the audio and the renders) are deleted too, best effort and only
+ * after the database delete has succeeded: a storage problem is logged and never undoes it.
+ */
+export async function deleteBusiness(db: D1Database, id: string, raw?: R2Bucket) {
+  const videoIds = raw ? (await db.prepare(`SELECT id FROM video_audits WHERE business_id = ?`).bind(id).all<{ id: string }>()).results.map((r) => r.id) : [];
   await db.batch([
     db.prepare(`DELETE FROM cro_items WHERE cro_audit_id IN (SELECT id FROM cro_audits WHERE business_id = ?)`).bind(id),
-    ...["search_results", "audits", "contacts", "drafts", "people", "activity", "cro_audits", "audit_reports"].map((t) =>
+    // Drafts go before the deals they hang off. A sent or signed document stays, so the deals delete below fails instead (the lead route refuses first).
+    ...deleteDraftDocumentStmts(db, id),
+    // Viewing data is keyed by report token: it goes before the audit_reports rows that say whose it is.
+    ...["video_sessions", "video_view_marks"].map((t) => db.prepare(`DELETE FROM ${t} WHERE token IN (SELECT token FROM audit_reports WHERE business_id = ?)`).bind(id)),
+    ...["search_results", "audits", "contacts", "drafts", "people", "activity", "cro_audits", "video_audits", "audit_reports", "job_postings", "career_sources", "bookings", "deals"].map((t) =>
       db.prepare(`DELETE FROM ${t} WHERE business_id = ?`).bind(id)),
     db.prepare(`DELETE FROM businesses WHERE id = ?`).bind(id),
   ]);
+  if (raw) for (const videoId of videoIds) await deleteByPrefix(raw, `video/${videoId}/`).catch((e) => console.error("could not delete the video files of", videoId, e));
 }
 
 export async function updateLead(db: D1Database, id: string, u: {

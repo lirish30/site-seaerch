@@ -3,7 +3,7 @@ import type { IconName } from "./components/iconMarkup";
 import type { TodayItem, TodayKind } from "./types";
 
 export const TODAY_KIND_LABEL: Record<TodayKind, string> = {
-  follow_up_due: "Follow-up", draft_unsent: "Unsent draft", stalled_deal: "Stalled deal", starred_idle: "Saved", promising_quick_scan: "Promising",
+  follow_up_due: "Follow-up", draft_unsent: "Unsent draft", stalled_deal: "Stalled deal", starred_idle: "Saved", promising_quick_scan: "Promising", proposal_follow_up: "Proposal", onboarding_attention: "Onboarding", project_attention: "Project", billing_attention: "Billing", access_missing: "Access", site_incident: "Site", care_edit_hours: "Edit hours", seo_waiting: "Local SEO", ladder_due: "After launch",
 };
 
 /** The Snooze buttons, in days. The API accepts 1 to 30. */
@@ -45,14 +45,24 @@ export const KIND_VIEW: Record<TodayKind, { label: string; icon: IconName; tone:
   stalled_deal: { label: "Stalled deal", icon: "trending", tone: "warning", pill: "Deals", action: "Open" },
   promising_quick_scan: { label: "Worth a full scan", icon: "sparkles", tone: "signal", pill: "Scans", action: "Run full scan" },
   starred_idle: { label: "Saved", icon: "star", tone: "neutral", pill: "Saved", action: "Open" },
+  proposal_follow_up: { label: "Proposal waiting", icon: "file-text", tone: "info", pill: "Proposals", action: "Open" },
+  onboarding_attention: { label: "Onboarding", icon: "list", tone: "warning", pill: "Onboarding", action: "Open" },
+  project_attention: { label: "Project", icon: "briefcase", tone: "warning", pill: "Projects", action: "Open" },
+  billing_attention: { label: "Billing", icon: "card", tone: "warning", pill: "Billing", action: "Open billing" },
+  access_missing: { label: "Access missing", icon: "key", tone: "warning", pill: "Access", action: "Open client" },
+  site_incident: { label: "Site incident", icon: "alert", tone: "critical", pill: "Sites", action: "Open client" },
+  care_edit_hours: { label: "Edit hours", icon: "clock", tone: "warning", pill: "Edit hours", action: "Open client" },
+  seo_waiting: { label: "Local SEO", icon: "sparkles", tone: "warning", pill: "Local SEO", action: "Open client" },
+  ladder_due: { label: "After launch", icon: "check", tone: "info", pill: "After launch", action: "Open client" },
 };
-/** The filter pills in display order. "Saved" only shows when there is something saved, so the row matches the design for everyone else. */
-export const FILTER_ORDER: TodayKind[] = ["follow_up_due", "draft_unsent", "stalled_deal", "promising_quick_scan", "starred_idle"];
+/** The filter pills in display order. "Saved", "Proposals", "Onboarding", "Projects" and "Billing" only show when there is something under them, so the row matches the design for everyone else. */
+export const FILTER_ORDER: TodayKind[] = ["follow_up_due", "draft_unsent", "stalled_deal", "proposal_follow_up", "onboarding_attention", "project_attention", "billing_attention", "access_missing", "site_incident", "care_edit_hours", "seo_waiting", "ladder_due", "promising_quick_scan", "starred_idle"];
+const SHOWN_WHEN_USED: readonly TodayKind[] = ["starred_idle", "proposal_follow_up", "onboarding_attention", "project_attention", "billing_attention", "access_missing", "site_incident", "care_edit_hours", "seo_waiting", "ladder_due"];
 
 export function filterPills(items: readonly TodayItem[]): { key: KindFilter; label: string; count: number }[] {
   const count = (k: TodayKind) => items.filter((i) => i.kind === k).length;
   return [{ key: "all", label: "All", count: items.length },
-    ...FILTER_ORDER.filter((k) => k !== "starred_idle" || count(k) > 0).map((k) => ({ key: k as KindFilter, label: KIND_VIEW[k].pill, count: count(k) }))];
+    ...FILTER_ORDER.filter((k) => !SHOWN_WHEN_USED.includes(k) || count(k) > 0).map((k) => ({ key: k as KindFilter, label: KIND_VIEW[k].pill, count: count(k) }))];
 }
 export const filterItems = (items: readonly TodayItem[], f: KindFilter) => (f === "all" ? [...items] : items.filter((i) => i.kind === f));
 
@@ -66,18 +76,25 @@ export function dueBadge(item: Pick<TodayItem, "kind" | "due">, now = new Date()
   return late > 0 ? { tone: "critical", label: `${late} ${late === 1 ? "day" : "days"} late` } : { tone: "warning", label: "Due today" };
 }
 
-/** The second line of a row. A follow-up adds when you last contacted them; a quick scan adds what the full scan costs. */
-export function itemReason(item: Pick<TodayItem, "kind" | "reason">, ctx: { contactedAt?: string | null; score?: number | null; fullScanCostUsd?: number | null }): string {
+/** The second line of a row. A follow-up adds when you last contacted them; a quick scan adds its score and that a full scan has no AI cost (the AI review runs in a Claude session, not on a paid API). */
+export function itemReason(item: Pick<TodayItem, "kind" | "reason">, ctx: { contactedAt?: string | null; score?: number | null }): string {
   if (item.kind === "follow_up_due" && ctx.contactedAt) {
     const t = Date.parse(ctx.contactedAt);
     if (Number.isFinite(t)) return `${item.reason} · contacted ${new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   }
-  if (item.kind === "promising_quick_scan" && ctx.score != null && ctx.fullScanCostUsd != null) return `Quick scan scored ${ctx.score} · full scan ≈ $${ctx.fullScanCostUsd.toFixed(2)}`;
+  if (item.kind === "promising_quick_scan" && ctx.score != null) return `Quick scan scored ${ctx.score} · full scan has no AI cost`;
   return item.reason;
 }
 
-/** Where a row's main button goes: the lead, or the lead's email tab for an unsent draft. Null for "Run full scan", which is a request, not a link. */
+/**
+ * Where a row's main button goes: the lead, or the lead's email tab for an unsent draft, or the client's projects for a project row (one lead can have several projects, so it
+ * is the list for that lead, not one project), or the Billing page filtered to that client for a billing row, or the client record for a missing-access row. Null for "Run full scan", which is a request, not a link.
+ */
 export const itemLink = (item: Pick<TodayItem, "kind" | "businessId">): string | null =>
-  item.kind === "promising_quick_scan" ? null : `/leads/${item.businessId}${item.kind === "draft_unsent" ? "?tab=email" : ""}`;
+  item.kind === "promising_quick_scan" ? null
+    : item.kind === "project_attention" ? `/projects?businessId=${encodeURIComponent(item.businessId)}`
+    : item.kind === "billing_attention" ? `/billing?businessId=${encodeURIComponent(item.businessId)}`
+    : item.kind === "access_missing" || item.kind === "site_incident" || item.kind === "care_edit_hours" || item.kind === "seo_waiting" || item.kind === "ladder_due" ? `/clients/${encodeURIComponent(item.businessId)}`
+    : `/leads/${item.businessId}${item.kind === "draft_unsent" ? "?tab=email" : ""}`;
 
 export const filterEmpty = (f: KindFilter) => (f === "all" ? "" : `Nothing under ${KIND_VIEW[f].pill} right now.`);

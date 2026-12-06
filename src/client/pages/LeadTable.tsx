@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
 import BulkBar from "../components/BulkBar";
@@ -11,11 +11,14 @@ import { Badge, LeadScore, Severity, SiteHealth } from "../components/Score";
 import { compareFit } from "../fitView";
 import { followUpTone, STAGE_LABEL, STAGE_TONE } from "../leadView";
 import { CATEGORY_LABEL, NICHE_LABEL, OFFER_LABEL, type LeadRow } from "../types";
-import { activeExtraFilters, CATEGORY_OPTIONS, defaultTableFilters, filterLeadRows, isStarred, type LeadFilters, NOT_CRAWLED, OFFERS, platformOptions, STALE_DAYS, starredFirst, type TableFilters } from "../leadFilters";
+import { activeExtraFilters, AD_TAG_OPTIONS, CATEGORY_OPTIONS, defaultTableFilters, filterLeadRows, isStarred, type LeadFilters, NOT_CRAWLED, OFFERS, platformOptions, STALE_DAYS, starredFirst, type TableFilters } from "../leadFilters";
+import { AD_TAG_NOTE } from "../adLinks";
 import { allSelected, pruneSelection, toggleId, togglePage } from "../bulkView";
 
 type Key = "name" | "health" | "score" | "fit" | "status" | "follow";
 const PAGE = 50;
+const AD_TAG_FILTER_HINT = "Only leads audited since ad tags were added. Tags loaded through Tag Manager may not show until a full scan.";
+const AD_TAG_FILTER_LABEL: Record<(typeof AD_TAG_OPTIONS)[number], string> = { any: "Any", yes: "Has ad tags", no: "Checked, none found" };
 const host = (u: string | null) => (u ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 const PLATFORM_LABEL: Record<string, string> = { wordpress: "WordPress", godaddy: "GoDaddy", wix: "Wix", squarespace: "Squarespace", weebly: "Weebly", shopify: "Shopify", webflow: "Webflow" };
 
@@ -27,6 +30,26 @@ function value(r: LeadRow, k: Exclude<Key, "fit">): string | number {
     case "status": return r.business.lead_status;
     case "follow": return r.business.follow_up_at ?? "9999";
   }
+}
+
+/**
+ * A toolbar dropdown: a pill holding a caption, the native select (sized to its value) and a chevron. The select alone is only a small part of
+ * the pill, so a click anywhere else on it (the caption, the chevron, the padding) would just focus the select; open its menu instead.
+ */
+function FilterSelect({ label, on, value, onChange, children }: { label: string; on: boolean; value: string; onChange: (v: string) => void; children: ReactNode }) {
+  const select = useRef<HTMLSelectElement>(null);
+  const openMenu = (e: MouseEvent<HTMLLabelElement>) => {
+    const s = select.current;
+    if (!s || e.target === s) return;
+    e.preventDefault(); // otherwise the label forwards a second click to the select, which closes the menu again
+    s.focus();
+    try { s.showPicker(); } catch { /* showPicker needs a recent browser; the select is still focused, so Space/Enter/arrows work */ }
+  };
+  return (
+    <label className={`filter${on ? " on" : ""}`} onClick={openMenu}><span>{label}</span>
+      <select ref={select} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>{children}</select>
+      <Icon name="chevron-down" size={14} /></label>
+  );
 }
 
 /**
@@ -113,22 +136,18 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
         <label className="search-box"><Icon name="search" size={14} />
           <input type="search" placeholder="Search name, website, town…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search leads" />
         </label>
-        <label className={`filter${niche ? " on" : ""}`}><span>Industry</span>
-          <select value={niche} onChange={(e) => setNiche(e.target.value)} aria-label="Industry">
-            <option value="">All</option>{niches.map((n) => <option key={n} value={n}>{NICHE_LABEL[n] ?? n}</option>)}
-          </select><Icon name="chevron-down" size={14} /></label>
-        <label className={`filter${f.offer !== "any" ? " on" : ""}`}><span>Offer</span>
-          <select value={f.offer} onChange={(e) => set({ offer: e.target.value as LeadFilters["offer"] })} aria-label="Offer">
-            <option value="any">Any</option>{OFFERS.map((o) => <option key={o} value={o}>{OFFER_LABEL[o] ?? o}</option>)}
-          </select><Icon name="chevron-down" size={14} /></label>
-        <label className={`filter${f.platform !== "any" ? " on" : ""}`}><span>Platform</span>
-          <select value={f.platform} onChange={(e) => set({ platform: e.target.value })} aria-label="Platform">
-            <option value="any">Any</option>{platforms.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p] ?? p}</option>)}<option value={NOT_CRAWLED}>Not crawled</option>
-          </select><Icon name="chevron-down" size={14} /></label>
-        <label className={`filter${f.website !== "any" ? " on" : ""}`}><span>Website</span>
-          <select value={f.website} onChange={(e) => set({ website: e.target.value as LeadFilters["website"] })} aria-label="Website">
-            <option value="any">Any</option><option value="yes">Has website</option><option value="no">No website</option>
-          </select><Icon name="chevron-down" size={14} /></label>
+        <FilterSelect label="Industry" on={!!niche} value={niche} onChange={setNiche}>
+          <option value="">All</option>{niches.map((n) => <option key={n} value={n}>{NICHE_LABEL[n] ?? n}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Offer" on={f.offer !== "any"} value={f.offer} onChange={(v) => set({ offer: v as LeadFilters["offer"] })}>
+          <option value="any">Any</option>{OFFERS.map((o) => <option key={o} value={o}>{OFFER_LABEL[o] ?? o}</option>)}
+        </FilterSelect>
+        <FilterSelect label="Platform" on={f.platform !== "any"} value={f.platform} onChange={(v) => set({ platform: v })}>
+          <option value="any">Any</option>{platforms.map((p) => <option key={p} value={p}>{PLATFORM_LABEL[p] ?? p}</option>)}<option value={NOT_CRAWLED}>Not crawled</option>
+        </FilterSelect>
+        <FilterSelect label="Website" on={f.website !== "any"} value={f.website} onChange={(v) => set({ website: v as LeadFilters["website"] })}>
+          <option value="any">Any</option><option value="yes">Has website</option><option value="no">No website</option>
+        </FilterSelect>
         <button className="ghost" aria-expanded={more} aria-controls="more-filters" onClick={() => setMore((m) => !m)}><Icon name="plus" size={14} />More filters{extraCount ? ` (${extraCount})` : ""}</button>
         <span className="grow" />
         <label className="switch"><input type="checkbox" role="switch" checked={f.hideSkipped} onChange={(e) => set({ hideSkipped: e.target.checked })} /><i aria-hidden="true" /><span>Hide skipped</span></label>
@@ -160,6 +179,10 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
           <label className="check">Scan
             <select value={f.scan} onChange={(e) => set({ scan: e.target.value as LeadFilters["scan"] })} aria-label="Scan depth">
               <option value="any">Any</option><option value="quick">Quick only</option><option value="full">Full only</option>
+            </select></label>
+          <label className="check" title={AD_TAG_FILTER_HINT}>Ad tags
+            <select value={f.adTags} onChange={(e) => set({ adTags: e.target.value as LeadFilters["adTags"] })} aria-label="Ad tags">
+              {AD_TAG_OPTIONS.map((o) => <option key={o} value={o}>{AD_TAG_FILTER_LABEL[o]}</option>)}
             </select></label>
           {moreFilters}
         </div>
@@ -203,7 +226,7 @@ export default function LeadTable({ rows, filters, onFiltersChange, bulk, onTagC
                         {b.last_error && <span className="warn-ico" title={b.last_error}><Icon name="alert" size={13} /></span>}
                         {r.scan_stage === "quick" && <Badge tone="outline" title="Crawled and scored only. Run a full scan from Needs full scan for screenshots, PageSpeed, AI review and a draft.">Quick scan</Badge>}
                       </div>
-                      <span className="sub" title={b.website_url ?? ""}>{host(b.website_url) ? `${host(b.website_url)}${r.platform && r.platform !== "other" ? ` · ${PLATFORM_LABEL[r.platform] ?? r.platform}` : ""}` : "No website · Google Maps only"}</span>
+                      <span className="sub" title={r.adTags?.length ? [b.website_url, AD_TAG_NOTE].filter(Boolean).join(" · ") : b.website_url ?? ""}>{host(b.website_url) ? `${host(b.website_url)}${r.platform && r.platform !== "other" ? ` · ${PLATFORM_LABEL[r.platform] ?? r.platform}` : ""}${r.adTags?.length ? " · Ad tags" : ""}` : "No website · Google Maps only"}</span>
                       {b.tags.length > 0 && (
                         <div className="tag-list">{b.tags.map((t) => onTagClick
                           ? <button key={t} className="tag" title={`Show only leads tagged "${t}"`} onClick={() => onTagClick(t)}>{t}</button>

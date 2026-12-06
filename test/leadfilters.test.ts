@@ -10,7 +10,7 @@ const row = (o: Partial<Omit<LeadRow, "business">> & { status?: string; starred?
   return { business: { id: `b${n++}`, name: "N", category: null, address: null, phone: null, website_url: null, maps_url: null,
     lead_status: (status ?? "new") as any, notes: null, contacted_at: null, last_error: null, rating: flat.rating, review_count: flat.reviewCount,
     archived_at: null, follow_up_at: null, deal_value: null, created_at: "2026-10-03T00:00:00.000Z", scan_stage: "full", tags: [], starred_at: starred ? "2026-10-01T00:00:00.000Z" : null, ...biz },
-  score: 50, health: null, niche: null, poc: null, topFinding: null, topSeverity: null, topCategory: null, hasDraft: false, offer: "care_plan", bestContact: null, hasEmail: false, partial: false, platform: "wix", fit: NO_FIT, scan_stage: "full", ...flat };
+  score: 50, health: null, niche: null, poc: null, topFinding: null, topSeverity: null, topCategory: null, hasDraft: false, offer: "care_plan", bestContact: null, hasEmail: false, partial: false, platform: "wix", adTags: null, fit: NO_FIT, scan_stage: "full", ...flat };
 };
 const f = (o: Partial<LeadFilters> = {}): LeadFilters => ({ ...defaultFilters, ...o });
 const ids = (rows: LeadRow[]) => rows.map((r) => r.business.id);
@@ -165,7 +165,19 @@ describe("lead-finding filters", () => {
     expect(run([s], { maxHealth: 40, minFit: 50 })).toEqual([s]);
     expect(run([s], { website: "no" })).toEqual([]);
   });
+  it("ad tags: yes keeps a non-empty list, no keeps only a checked empty list, any keeps all", () => {
+    const [has, none, unchecked] = [row({ adTags: ["google_ads"] }), row({ adTags: [] }), row({ adTags: null })];
+    expect(run([has, none, unchecked], { adTags: "yes" })).toEqual([has]);
+    expect(run([has, none, unchecked], { adTags: "no" })).toEqual([none]);
+    expect(run([has, none, unchecked], { adTags: "any" })).toEqual([has, none, unchecked]);
+  });
+  it("a starred lead is still filtered by ad tags", () => {
+    const s = row({ starred: true, adTags: null });
+    expect(run([s], { adTags: "yes" })).toEqual([]);
+    expect(run([s], { adTags: "no" })).toEqual([]);
+  });
   it("counts the active extra filters", () => {
+    expect(activeExtraFilters(f({ adTags: "yes" }))).toBe(1);
     expect(activeExtraFilters(defaultFilters)).toBe(0);
     expect(activeExtraFilters(f({ emailOnly: true, hasPhone: true, outreach: "never", maxHealth: 50, addedDays: 7 }))).toBe(5);
   });

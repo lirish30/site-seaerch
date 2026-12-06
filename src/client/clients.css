@@ -1,0 +1,281 @@
+/* Clients: the list and one client's page. Everything sits under .cl, so nothing here leaks into other pages. */
+.cl { display:flex; flex-direction:column; min-width:0; }
+.cl-body { display:flex; flex-direction:column; gap:14px; padding:16px 28px 32px; min-width:0; }
+.cl h2 { margin:0 0 8px; font-size:15px; line-height:21px; font-weight:600; }
+.cl h3 { margin:0; font-size:15px; line-height:21px; font-weight:600; }
+.cl h4 { margin:0 0 8px; font-size:13px; line-height:19px; font-weight:600; color:var(--text-2); }
+.cl p { overflow-wrap:anywhere; }
+/* Desktop uses the Figma scale (32px buttons, 34px fields, 13px text). Phones get 44px touch targets and 16px fields so iOS does not zoom. */
+.cl input:not([type=checkbox]):not([type=radio]):not([type=file]), .cl select { height:34px; min-height:0; padding:0 10px; border:1px solid var(--border); border-radius:8px; background-color:var(--bg-surface); color:var(--text); font:400 13px/19px var(--font); max-width:100%; min-width:0; }
+.cl select { appearance:none; -webkit-appearance:none; padding-right:30px; background:var(--bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b8b94' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") right 9px center/14px 14px no-repeat; cursor:pointer; }
+.cl textarea { min-height:0; padding:7px 10px; border:1px solid var(--border); border-radius:8px; font:400 13px/20px var(--font); max-width:100%; min-width:0; }
+.cl input::placeholder, .cl textarea::placeholder { color:var(--text-3); opacity:1; }
+.cl input:focus-visible, .cl select:focus-visible, .cl textarea:focus-visible { outline:0; border-color:var(--border-focus); box-shadow:0 0 0 1px var(--border-focus); }
+.cl input[type=file] { font:400 12px/16px var(--font); color:var(--text-2); }
+.cl .deal-field { gap:6px; } .cl .deal-field > span { font:500 12px/16px var(--font); color:var(--text-2); } .cl .deal-field small { font:400 12px/17px var(--font); color:var(--text-3); }
+.cl input[type=checkbox] { width:16px; height:16px; min-height:0; flex:none; margin:0; }
+.cl .seg-pills { flex-wrap:wrap; }
+.cl .seg-pills button { height:30px; padding:0 12px; font-size:13px; cursor:pointer; }
+.cl .header-actions { display:flex; gap:8px; flex-wrap:wrap; }
+@media (max-width: 640px) {
+  .cl .btn, .cl .btn.sm, .cl .btn-plain { min-height:44px; height:auto; padding:0 14px; font-size:14px; line-height:20px; }
+  .cl input:not([type=checkbox]):not([type=radio]), .cl select, .cl textarea { font-size:16px; min-height:44px; }
+  .cl input[type=checkbox] { width:20px; height:20px; }
+  .cl .seg-pills button { min-height:44px; height:auto; padding:0 14px; font-size:14px; }
+}
+.cl .page-header > div:first-child { flex:1 1 220px; }
+.cl a { overflow-wrap:anywhere; }
+
+/* The list */
+.cl-sum { margin-bottom:2px; }
+.cl-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; }
+.cl-toggle { display:inline-flex; align-items:center; gap:10px; min-height:32px; font-size:13px; cursor:pointer; }
+.cl-table { width:100%; border-collapse:collapse; background:var(--bg-surface); border:1px solid var(--border); border-radius:10px; overflow:hidden; font-size:13px; }
+.cl-table th, .cl-table td { padding:10px 12px; text-align:left; vertical-align:middle; border-bottom:1px solid var(--border); overflow-wrap:break-word; }
+.cl-table a { overflow-wrap:break-word; }
+.cl-table thead th { white-space:nowrap; font:500 12px/16px var(--font); color:var(--text-3); text-transform:uppercase; letter-spacing:.04em; background:var(--bg-muted); }
+.cl-table tbody tr:last-child > * { border-bottom:0; }
+.cl-table .num { text-align:right; white-space:nowrap; }
+.cl-table tbody th { font-weight:600; }
+.cl-table .cl-name a { display:inline-flex; align-items:center; min-height:32px; color:var(--text); }
+.cl-table .cl-name .badge2 { margin-left:8px; }
+
+/* The header strip of one client */
+.cl-strip { display:flex; flex-wrap:wrap; gap:10px 12px; }
+.cl-chip { display:flex; flex-direction:column; gap:4px; min-width:0; padding:10px 14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); }
+.cl-chip-label { font:500 12px/16px var(--font); color:var(--text-3); text-transform:uppercase; letter-spacing:.04em; }
+.cl-chip-value { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; font:600 16px/22px var(--font); overflow-wrap:anywhere; }
+.cl-chip-value .muted { font-weight:400; }
+
+/* Three columns on a desktop, one on anything narrower */
+.cl-cols { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .8fr); gap:16px; align-items:start; }
+.cl-col { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.cl-card { padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); min-width:0; }
+.cl-card > :last-child { margin-bottom:0; }
+.cl-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.cl-list li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:13px; min-width:0; }
+.cl-list li > a { display:inline-flex; align-items:center; min-height:32px; }
+.cl-linked { display:flex; flex-direction:column; gap:14px; }
+.cl-big { margin:0; font:600 28px/34px var(--font); letter-spacing:-.4px; }
+.cl-people { list-style:none; margin:0 0 10px; padding:0; display:flex; flex-direction:column; gap:10px; }
+.cl-people li { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; min-width:0; }
+.cl-people-meta { display:flex; flex-wrap:wrap; gap:4px 14px; flex-basis:100%; }
+.cl-people-meta a { display:inline-flex; align-items:center; min-height:32px; }
+
+/* Meetings */
+.cl-mt { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.cl-mt-item { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding-bottom:12px; border-bottom:1px solid var(--border); min-width:0; max-width:100%; }
+.cl-mt-item:last-child { padding-bottom:0; border-bottom:0; }
+.cl-mt-item p { margin:0; overflow-wrap:anywhere; }
+.cl-mt-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
+.cl-mt-title { overflow-wrap:anywhere; }
+.cl-mt-body { display:flex; flex-direction:column; align-items:flex-start; gap:8px; min-width:0; max-width:100%; margin-top:6px; }
+.cl-mt-body p { margin:0; }
+.cl-mt-list { margin:0; padding-left:18px; font-size:13px; overflow-wrap:anywhere; }
+.cl-mt-notes { white-space:pre-wrap; }
+
+/* Sites */
+.cl-sites { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.cl-sites > h2 { margin:0; }
+.cl-site { display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); min-width:0; }
+.cl-site-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0; }
+.cl-site-title { flex:1 1 180px; min-width:0; overflow-wrap:anywhere; }
+.cl-site-links { display:flex; flex-wrap:wrap; gap:4px 14px; flex-basis:100%; }
+.cl-site-links a { display:inline-flex; align-items:center; min-height:32px; }
+.cl-flags { padding:10px 12px; border-radius:8px; border:1px solid var(--warning); background:var(--warning-soft); }
+.cl-flags p { margin:0; color:var(--text); }
+.cl-flags p + p { margin-top:6px; }
+.cl-choices { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; }
+.cl-fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px 12px; }
+.cl-fields .deal-field.wide, .cl-fields-msg, .cl-fields-actions { grid-column:1 / -1; }
+.cl-fields-msg { margin:0; }
+.cl-fields-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.cl-fields-actions .btn:last-child { margin-left:auto; }
+.cl-add { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+.cl-add .deal-field { flex:1 1 220px; }
+.cl-add-msg { flex-basis:100%; margin:0; }
+.cl .deal-field small { color:var(--text-3); }
+.cl .deal-field small.error { color:var(--critical); }
+
+/* The access checklist */
+.cl-checklist { border-top:1px solid var(--border); padding-top:12px; }
+.cl-access-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.cl-access { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--border); border-left-width:4px; border-radius:8px; background:var(--bg-surface); min-width:0; }
+.cl-access.warn { border-left-color:var(--warning); }
+.cl-access.good { border-left-color:var(--positive); }
+.cl-access.neutral { border-left-color:var(--border-strong); background:var(--bg-muted); }
+.cl-access-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.cl-access-name { flex:1 1 140px; min-width:0; }
+.cl-access-status { flex:0 1 190px; }
+.cl-access-help, .cl-access-when { margin:0; }
+.cl-access-answer { margin:0; padding:6px 10px; border-left:3px solid var(--border-strong); background:var(--bg-muted); border-radius:4px; display:flex; flex-direction:column; gap:2px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.cl-access-answer q { quotes:"\201C" "\201D"; }
+.cl-access-form { display:flex; flex-direction:column; gap:10px; }
+.cl-access-save { display:flex; align-items:center; gap:10px; }
+
+/* Wide enough for three columns only on a real desktop; the panel also has a rail and a sidebar. */
+@media (max-width: 1280px) {
+  .cl-cols { grid-template-columns:minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .cl-body { padding:16px; }
+  .cl-chip { flex:1 1 140px; }
+  .cl-site, .cl-card { padding:12px; }
+  /* The table becomes a stack of cards: each cell says what it is. */
+  .cl-table, .cl-table tbody, .cl-table tr, .cl-table th, .cl-table td { display:block; }
+  .cl-table { border:0; background:none; }
+  .cl-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .cl-table tbody tr { margin-bottom:10px; border:1px solid var(--border); border-radius:10px; background:var(--bg-surface); overflow:hidden; }
+  .cl-table th, .cl-table td { border-bottom:0; padding:6px 12px; }
+  .cl-table td { display:flex; justify-content:space-between; gap:12px; text-align:right; }
+  .cl-table td::before { content:attr(data-label); flex:none; color:var(--text-3); font-size:12px; line-height:20px; text-align:left; text-transform:uppercase; letter-spacing:.04em; }
+  .cl-table .cl-name { padding-top:10px; }
+  .cl-table .num { text-align:right; }
+}
+
+/* Care: the board, and the panel on a client's page. */
+.cr-board { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.cr-card { display:flex; flex-direction:column; gap:10px; }
+.cr-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; min-width:0; }
+.cr-name { margin:0; font-size:16px; line-height:22px; min-width:0; }
+.cr-name a { color:var(--text); }
+.cr-meta { display:flex; flex-wrap:wrap; gap:2px 16px; margin:0; color:var(--text-2); }
+.cr-incidents { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.cr-incidents li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; font-size:13px; }
+.cr-incident-text { min-width:0; overflow-wrap:anywhere; }
+.cr-sitelist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.cr-sitelist li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; font-size:13px; min-width:0; }
+.cr-site-name { min-width:0; overflow-wrap:anywhere; }
+.cr-health { margin:0 0 8px; }
+.cr-reasons { margin:0 0 4px; padding-left:18px; font-size:13px; }
+.cr-sub { margin:14px 0 8px; }
+.cr-sites { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+.cr-site { display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid var(--border); border-radius:10px; min-width:0; }
+.cr-site-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; min-width:0; }
+.cr-facts { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:2px 12px; margin:0; font-size:13px; }
+.cr-facts dt { color:var(--text-3); }
+.cr-facts dd { margin:0; overflow-wrap:anywhere; }
+.cr-switch { min-height:32px; }
+.cr-note { margin:0; }
+.cl .cr-switch input { min-height:0; }
+
+/* Care updates (Plan 12) */
+.cu-batch { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-bottom:12px; }
+.cu-batch h2, .cu-batch p { margin:0; }
+.cu-site, .cu-page { display:flex; flex-direction:column; gap:10px; }
+.cu-why, .cu-lastrun, .cu-review { margin:0; }
+.cu-incident { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.cu-updates { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.cu-update { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; min-width:0; }
+.cu-update-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-width:0; }
+.cu-update-name { overflow-wrap:anywhere; }
+.cu-switches { display:flex; flex-wrap:wrap; gap:0 18px; }
+.cu-pics { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+.cu-pic { margin:0; min-width:0; display:flex; flex-direction:column; gap:4px; }
+.cu-pic img { width:100%; height:auto; border:1px solid var(--border); border-radius:8px; display:block; }
+.cu-nopic { display:flex; align-items:center; justify-content:center; min-height:80px; border:1px dashed var(--border); border-radius:8px; }
+.cu-run-btn { align-self:flex-start; }
+.cu-sitefields { grid-column:1 / -1; }
+/* Care reports (Plan 13): the month's reports, the edit-hours bar and the last-report line on the client's Care panel. */
+.rp-card { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.rp-words { display:flex; flex-direction:column; gap:6px; }
+.rp-words textarea { resize:vertical; min-height:32px; max-width:100%; }
+.rp-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.rp-text { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.rp-link { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.rp-link-label { color:var(--text-3); }
+.rp-link-row { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; }
+.rp-link-row input { flex:1 1 220px; min-width:0; min-height:32px; }
+.rp-link-row .btn { flex:none; min-height:32px; display:inline-flex; align-items:center; gap:6px; }
+.rp-link p, .rp-card p { margin:0; }
+.rp-card button[aria-disabled="true"], .rp-add button[aria-disabled="true"], .rp-missing button[aria-disabled="true"] { opacity:.5; cursor:default; }
+.rp-revoke { align-self:flex-start; min-height:32px; }
+.rp-missing-card { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.rp-missing-card h2, .rp-missing-card p { margin:0; }
+.rp-missing-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.rp-missing { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; min-width:0; }
+.rp-missing-name { min-width:0; overflow-wrap:anywhere; }
+.rp-missing .btn { min-height:32px; }
+.rp-bar-wrap { display:flex; flex-direction:column; gap:4px; }
+.rp-meter { height:8px; border-radius:99px; background:var(--bg-muted); box-shadow:inset 0 0 0 1px var(--border); overflow:hidden; }
+.rp-meter i { display:block; height:100%; border-radius:99px; background:var(--positive); }
+.rp-meter.warn i { background:var(--warning); }
+.rp-meter.over i { background:var(--critical); }
+.rp-meter.none i { background:var(--text-3); }
+.rp-bar-label { margin:0; color:var(--text-2); }
+.rp-bar-label b { color:var(--text); }
+.rp-bar-month { margin:0 0 6px; }
+.rp-add { margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+.rp-add .btn { align-self:flex-start; min-height:32px; }
+.rp-add p { margin:0; }
+.rp-add-form { display:flex; flex-direction:column; gap:6px; }
+.rp-add-form input { min-height:32px; }
+.cr-panel h3.cr-sub { margin-top:18px; }
+.rp-last { margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+
+@media (max-width: 640px) { .cu-pics { grid-template-columns:minmax(0, 1fr); } }
+
+/* The grade: the chip, the picker and the suggestion's reasons */
+.gr-suggested { font-weight:400; color:var(--text-3); }
+.gr-chip { margin:0 0 8px; }
+.gr-panel .seg-pills { margin-bottom:10px; }
+.gr-panel textarea { width:100%; resize:vertical; }
+.gr-sub { margin:10px 0 4px !important; font-size:13px !important; color:var(--text-2); }
+.gr-reasons { margin:0; padding-left:18px; font-size:13px; overflow-wrap:anywhere; }
+.cr-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+
+/* Batches (Plan 15): the board reuses the Care board's card, head and chips; these are the task rows. */
+.bt-tasks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.bt-task { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; min-width:0; padding:4px 0; border-top:1px solid var(--border); }
+.bt-task:first-child { border-top:0; }
+.bt-task.is-closed { color:var(--text-3); }
+.bt-client { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; overflow-wrap:anywhere; }
+.bt-client a { display:inline-flex; align-items:center; min-height:32px; color:inherit; }
+.bt-meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; color:var(--text-2); }
+
+/* The post-launch ladder on a client's page. */
+.lp-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
+.lp-step { display:flex; flex-direction:column; gap:6px; min-width:0; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.lp-step:last-child { border-bottom:0; padding-bottom:0; }
+.lp-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.lp-step p { margin:0; overflow-wrap:anywhere; }
+.lp-done, .lp-skipped { opacity:.7; }
+.lp-link { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.lp-link .deal-field { width:100%; }
+.lp-link input { width:100%; min-width:0; }
+.lp-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.lp-actions .btn, .lp-link .btn { min-height:32px; }
+
+/* Studio (Plan 15): the New post form and the post cards reuse the Care board's card, head and chips; these are the slides row and the words. */
+.st-new { display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
+.st-new h2 { margin:0; font-size:16px; line-height:22px; }
+.st-consent { display:flex; flex-direction:column; gap:2px; }
+.st-check { display:flex; align-items:center; gap:10px; min-height:32px; }
+.st-check:has(input:disabled) { color:var(--text-3); }
+.st-slides { list-style:none; margin:0; padding:0 0 4px; display:flex; gap:12px; overflow-x:auto; }
+.st-slide { flex:none; display:flex; flex-direction:column; gap:6px; width:108px; }
+.st-slide img { display:block; width:108px; height:135px; object-fit:cover; border-radius:8px; border:1px solid var(--border); background:var(--bg-muted); }
+.st-slide .btn { justify-content:center; padding:0 6px; }
+.st-words { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.st-caption { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.st-edit { display:flex; flex-direction:column; gap:10px; }
+.st-edit .deal-field { width:100%; }
+.st-slide-edit { margin:0; padding:8px 10px; border:1px solid var(--border); border-radius:10px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+.st-pics { grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); }
+
+/* The Traffic panel on a client's page (Plan 16). */
+.tp-sites { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:16px; }
+.tp-site { display:flex; flex-direction:column; gap:8px; min-width:0; padding-bottom:16px; border-bottom:1px solid var(--border); }
+.tp-site:last-child { border-bottom:0; padding-bottom:0; }
+.tp-name { margin:0; font-size:15px; line-height:22px; overflow-wrap:anywhere; }
+.tp-site p { margin:0; overflow-wrap:anywhere; }
+.tp-linked { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; overflow-wrap:anywhere; }
+.tp-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.tp-actions .btn, .tp-found .btn { min-height:32px; }
+.tp-found { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.tp-found .deal-field { width:100%; }
+.tp-found select { width:100%; min-width:0; }
+.tp-months { width:100%; border-collapse:collapse; font-size:13px; }
+.tp-months th, .tp-months td { padding:6px 8px; text-align:left; vertical-align:top; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+.tp-months caption { text-align:left; padding-bottom:4px; }
+.tp-months thead th { border-top:0; color:var(--text-2); font-weight:500; }

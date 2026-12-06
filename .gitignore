@@ -7,4 +7,7 @@ dist
 .dev.vars
 scripts/out
 .prod-login.txt
-scripts/cro-eval/fixtures/*.json
+helper/node_modules
+helper/.cache
+
+.DS_Store

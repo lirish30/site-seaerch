@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { adLibraryLinks, adTagSummary, AD_TAG_NOTE } from "../adLinks";
 import { safeHttpUrl } from "../links";
 import { FindingsList, Screenshots } from "../components/AuditPanel";
 import BestOfferCard from "../components/BestOfferCard";
@@ -9,22 +10,29 @@ import { NicheChecklist, Scorecard, TopProblems } from "../components/LeadOvervi
 import { Badge } from "../components/Score";
 import { announceLeadsChanged } from "../components/Shell";
 import { followUpLabel, followUpTone, STAGE_LABEL } from "../leadView";
+import { clientLinkFor } from "../clientView";
 import { initials, leadTier, TIER_LABEL } from "../scoreView";
 import ActivityTab from "../components/ActivityTab";
 import PeoplePanel from "../components/PeoplePanel";
+import DealChip from "../components/DealChip";
+import UpcomingBooking from "../components/UpcomingBooking";
+import CallPrepPanel from "../components/CallPrepPanel";
 import StarToggle from "../components/StarToggle";
 import CroPanel from "../components/CroPanel";
 import { shareState } from "../reportView";
 import { REASONS, reasonLabel, suppressedMessage } from "../suppressionView";
 import { isSpendLimit, SPEND_LIMIT_REACHED } from "../spend";
 import EmailComposer, { type ComposerHandle } from "../components/EmailComposer";
+import SequencePanel from "../components/SequencePanel";
+import VideoPanel from "../components/video/VideoPanel";
 import InlineError from "../components/InlineError";
 import type { Draft } from "../emailView";
 import type { CroResponse } from "../cro";
+import { reviewPendingNote } from "../queueView";
 import { NICHE_LABEL, OFFER_LABEL, STATUSES, type Activity, type Audit, type AuditChanges, type BestOffer, type Business, type Contact, type FitProfile, type FitResult, type LeadStatus, type LeadSuppression, type Person, type SuppressionReason } from "../types";
 
 interface ShareReport { token: string; url: string; expiresAt: string; }
-interface Data { business: Business; audit: Audit | null; contacts: Contact[]; draft: Draft | null; variants: Draft[]; toContact: Contact | null; people: Person[]; activity: Activity[]; changes: AuditChanges | null; urgency: number; best_offer: BestOffer | null; fit: FitResult; suppressed: LeadSuppression | null; }
+interface Data { business: Business; audit: Audit | null; contacts: Contact[]; draft: Draft | null; draftPlaceholder?: boolean; reviewPending?: boolean; variants: Draft[]; toContact: Contact | null; people: Person[]; activity: Activity[]; changes: AuditChanges | null; urgency: number; best_offer: BestOffer | null; fit: FitResult; suppressed: LeadSuppression | null; }
 
 const LINK_LABEL: Record<string, string> = {
   contact: "Contact page", careers: "Careers / jobs", menu: "Menu", services: "Services", about: "About", team: "Team",
@@ -41,7 +49,16 @@ const ACTIVITY_LABEL: Record<string, string> = {
   note: "Note",
   status: "Status", archived: "Archived", restored: "Restored", website: "Website changed", reaudit: "Re-audit",
   score_flagged: "Score flagged", export: "Exported", draft: "Draft", cro_audit: "CRO audit", suppressed: "Suppressed", import: "Imported", bulk: "Bulk change",
-  today_done: "Marked done in Today", snoozed: "Snoozed in Today", starred: "Starred", unstarred: "Unstarred",
+  today_done: "Marked done in Today", snoozed: "Snoozed in Today", starred: "Starred", unstarred: "Unstarred", job_found: "New role spotted", deal_created: "Deal started", deal_moved: "Deal moved", booked: "Call booked", booking_cancelled: "Call cancelled", call_prep: "Call prep", call_recap: "Call recap", followup_booked: "Recommendation meeting booked",
+  proposal_sent: "Proposal sent", proposal_viewed: "Proposal viewed", proposal_signed: "Proposal signed", proposal_void: "Proposal voided", deposit_paid: "Deposit paid",
+  onboarding_started: "Onboarding started", onboarding_welcome: "Welcome sent", onboarding_submitted: "Questionnaire submitted", onboarding_received: "Client sent materials",
+  onboarding_waiting: "Waiting on the client", onboarding_resumed: "Client is back",
+  project_started: "Project started", project_milestone: "Project milestone", project_done: "Project finished", change_order_sent: "Change order sent",
+  change_order_signed: "Change order signed", change_order_paid: "Change order paid", change_order_void: "Change order voided", change_order_declined: "Change order declined",
+  invoice_sent: "Invoice sent",
+  invoice_paid: "Invoice paid",
+  billing_hold_placed: "Work paused: invoice overdue",
+  meeting_recorded: "Meeting recorded",
 };
 
 const TABS = ["overview", "issues", "plan", "email", "activity"] as const;
@@ -107,9 +124,7 @@ export default function LeadDetail() {
   const [notes, setNotes] = useState("");
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
   const [starBusy, setStarBusy] = useState(false);
-  const [attachPdf, setAttachPdf] = useState(true);
-  // The default comes from Settings → Google; the menu checkbox overrides it for this lead.
-  useEffect(() => { api.get<{ settings: Record<string, string | number> }>("/settings").then((r) => setAttachPdf(Number(r.settings.attach_audit_pdf ?? 1) !== 0)).catch(() => {}); }, []);
+  const [seqTick, setSeqTick] = useState(0);
   const [exportLink, setExportLink] = useState<{ label: string; url: string }[]>([]);
   const [report, setReport] = useState<ShareReport | null>(null); const [otherActive, setOtherActive] = useState(0); const [shareMsg, setShareMsg] = useState("");
   const [profiles, setProfiles] = useState<FitProfile[]>([]);
@@ -180,22 +195,19 @@ export default function LeadDetail() {
     try { if (await patchLead({ starred: !d!.business.starred_at })) await load(); } finally { setStarBusy(false); }
   };
   const setStatus = (s: LeadStatus) => patchLead({ leadStatus: s }).then(async (ok) => { if (ok) await load(); return ok; });
-  async function exportTo(kind: "gmail" | "drive") {
-    await composer.current?.save(); await flush(); setBusy(kind); setMsg(""); setExportLink([]); setExportError("");
+  async function exportToDrive() {
+    await composer.current?.save(); await flush(); setBusy("drive"); setMsg(""); setExportLink([]); setExportError("");
     try {
-      if (kind === "gmail") {
-        const r = await api.post<{ url: string }>(`/leads/${id}/gmail-draft`, { attachReport: attachPdf });
-        setExportLink([{ label: "Open Gmail draft", url: r.url }]); setMsg("Saved to your Gmail drafts. It hasn't been sent.");
-      } else {
-        const r = await api.post<{ docUrl: string; pdfUrl: string | null }>(`/leads/${id}/drive`);
-        setExportLink([{ label: "Google Doc", url: r.docUrl }, ...(r.pdfUrl ? [{ label: "PDF in Drive", url: r.pdfUrl }] : [])]); setMsg("Saved to Google Drive.");
-      }
+      const r = await api.post<{ docUrl: string; pdfUrl: string | null }>(`/leads/${id}/drive`);
+      setExportLink([{ label: "Google Doc", url: r.docUrl }, ...(r.pdfUrl ? [{ label: "PDF in Drive", url: r.pdfUrl }] : [])]); setMsg("Saved to Google Drive.");
       await load();
     } catch (e) { setExportError((e as Error).message); } finally { setBusy(""); }
   }
+  // The composer started a sequence: reload the lead (its activity) and the sequence panel.
+  const sequenceChanged = () => { setSeqTick((n) => n + 1); void load().catch(fail); };
   async function reaudit(reason?: string) {
     await flush();
-    try { await api.post(`/leads/${id}/reaudit`, reason ? { reason } : {}); setMsg("Re-audit started. Refresh in a minute or two."); await load(); }
+    try { await api.post(`/leads/${id}/reaudit`, reason ? { reason } : {}); setMsg("Re-audit started. The scan takes a minute or two; the AI review and a new draft are written in your next Claude queue session."); await load(); }
     catch (e) { if (isSpendLimit(e)) setMsg(SPEND_LIMIT_REACHED); else fail(e); }
   }
   async function flagScore() {
@@ -256,6 +268,9 @@ export default function LeadDetail() {
   const pickFocus = (key: string) => setFocus((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else if (n.size < 5) n.add(key); return n; });
   const socialName = (v: string) => SOCIAL_NAME.find(([re]) => re.test(v))?.[1] ?? "Social";
   const hostOf = (v: string) => v.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+  const clientPath = clientLinkFor(b);
+  const adTags = adTagSummary(a?.ad_tags ?? null);
+  const adLinks = adLibraryLinks(b);
 
   return (
     <div className="lead-page">
@@ -279,6 +294,7 @@ export default function LeadDetail() {
               {b.address && <span><Icon name="pin" size={14} />{b.address}</span>}
               {b.rating !== null && <span><Icon name="star" size={14} />{b.rating}{b.review_count !== null && ` · ${b.review_count.toLocaleString("en-US")} reviews`}</span>}
               {a?.platform && a.platform !== "other" && <span><Icon name="code" size={14} />{PLATFORM_LABEL[a.platform] ?? a.platform}</span>}
+              {adTags && <span title={AD_TAG_NOTE}><Icon name="tag" size={14} />Ad tags: {adTags}</span>}
               {a?.partial && <span title="Google's speed test didn't run">Partial audit</span>}
               {a?.site_status === "blocked" && <span title="The site's bot protection blocked our crawler">Site blocks crawlers</span>}
             </div>
@@ -315,6 +331,10 @@ export default function LeadDetail() {
           {maps && <a className="chip-link" href={maps} target="_blank" rel="noreferrer"><Icon name="pin" size={13} />Google Maps<Icon name="arrow-up-right" size={12} /></a>}
           {b.phone && <a className="chip-link" href={`tel:${b.phone}`}><Icon name="phone" size={13} />{b.phone}</a>}
           {links.map(([k, u]) => <a key={k} className="chip-link" href={u} target="_blank" rel="noreferrer"><Icon name={LINK_ICON[k] ?? "link"} size={13} />{LINK_LABEL[k] ?? k}</a>)}
+          {adLinks.google && <a className="chip-link" href={adLinks.google} target="_blank" rel="noreferrer" title="Opens Google's Ads Transparency Center for this website's domain."><Icon name="search" size={13} />Google ads<Icon name="arrow-up-right" size={12} /></a>}
+          <a className="chip-link" href={adLinks.meta} target="_blank" rel="noreferrer" title="Opens Meta's public Ad Library searched by name. The search also matches ad text, so look for the business's own Page."><Icon name="search" size={13} />Meta ads<Icon name="arrow-up-right" size={12} /></a>
+          {clientPath && <Link className="chip-link" to={clientPath}><Icon name="briefcase" size={13} />Open client record</Link>}
+          <DealChip leadId={b.id} onChanged={() => void load()} />
         </div>
         {d.suppressed && (
           <div className="suppressed-banner" role="alert">
@@ -332,7 +352,7 @@ export default function LeadDetail() {
         <button role="tab" aria-selected={tab === "overview"} onClick={() => setTab("overview")}>Overview</button>
         <button role="tab" aria-selected={tab === "issues"} onClick={() => setTab("issues")}>Website issues{a && <span className="count">{issueCount}</span>}</button>
         <button role="tab" aria-selected={tab === "plan"} onClick={() => setTab("plan")}>Conversion plan{croCount ? <span className="count">{croCount}</span> : null}</button>
-        <button role="tab" aria-selected={tab === "email"} onClick={() => setTab("email")}>Email draft{d.draft && <span className="count ready">Ready</span>}</button>
+        <button role="tab" aria-selected={tab === "email"} onClick={() => setTab("email")}>Email draft{d.draft && !d.draftPlaceholder && <span className="count ready">Ready</span>}</button>
         <button role="tab" aria-selected={tab === "activity"} onClick={() => setTab("activity")}>Activity{d.activity.length > 0 && <span className="count">{d.activity.length}</span>}</button>
       </nav>
 
@@ -340,6 +360,7 @@ export default function LeadDetail() {
         <div className={`lead-content${tab === "issues" ? " tight" : ""}`} role="tabpanel">
           {tab === "overview" && (a ? <>
             {a.mail_warning && <div className="notice" role="status"><span><Icon name="alert" size={14} /> {a.mail_warning}</span></div>}
+            {reviewPendingNote(d.reviewPending) && <div className="notice" role="status"><span><Icon name="clock" size={14} /> {reviewPendingNote(d.reviewPending)}: it is in the queue for your next Claude session.</span></div>}
             <Scorecard audit={a} business={b} fit={d.fit} profile={profile} urgency={d.urgency} />
             <div className="pitch-row">
               <BestOfferCard offer={d.best_offer} fallbackName={OFFER_LABEL[a.offer] ?? a.offer} onWriteEmail={writeEmail} canWrite={!d.suppressed} />
@@ -353,6 +374,7 @@ export default function LeadDetail() {
             ? <FindingsList findings={a.findings} scores={a.category_scores} added={d.changes?.added} selected={focus} onToggle={pickFocus}
                 trailing={<>
                   <span className="audited" title={[`Audited ${new Date(a.created_at).toLocaleString()}`, a.pagespeed_mobile !== null && `Google mobile speed ${a.pagespeed_mobile}/100`, a.seo_score != null && `Google SEO check ${a.seo_score}/100`, a.accessibility_score != null && `Accessibility ${a.accessibility_score}/100`].filter(Boolean).join(" · ")}>Audited {dayLabel(a.created_at)} · {b.scan_stage === "quick" ? "quick scan" : "full scan"}</span>
+                  <Link className="btn-ghost-sm" to={`/studio?audit=${encodeURIComponent(a.id)}`} title="Make a social post of tips from this audit, without the business's name"><Icon name="image" size={16} />Post a tip</Link>
                   <button className="btn-ghost-sm" onClick={flagScore} title="Tell us the audit got something wrong and re-run it"><Icon name="alert" size={16} />Score looks wrong?</button>
                 </>}
                 afterToolbar={d.changes ? <ChangesBar changes={d.changes} /> : null} />
@@ -361,9 +383,9 @@ export default function LeadDetail() {
           {tab === "plan" && <CroPanel leadId={b.id} onError={setMsg} />}
 
           {tab === "email" && (
-            <EmailComposer ref={composer} leadId={b.id} draft={d.draft} variants={d.variants ?? []} toContact={d.toContact} suppressed={!!d.suppressed}
+            <EmailComposer ref={composer} leadId={b.id} draft={d.draft} placeholder={!!d.draftPlaceholder} variants={d.variants ?? []} toContact={d.toContact} suppressed={!!d.suppressed}
               lowPriority={!!a && a.score < 25} findings={a?.findings ?? []} onChanged={load} onMessage={setMsg}
-              focus={focus} onFocusChange={setFocus} onGmailDraft={() => exportTo("gmail")} gmailBusy={busy === "gmail"}
+              focus={focus} onFocusChange={setFocus} onSequenceStarted={sequenceChanged}
               onMarkContacted={async () => { const ok = await setStatus("contacted"); return ok; }} />
           )}
 
@@ -408,39 +430,53 @@ export default function LeadDetail() {
             <textarea id="notes" className="notes-box" aria-label="Notes" placeholder="Add a note…" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={saveNotes} />
           </PropSection>
 
+          <UpcomingBooking leadId={b.id} />
+          <CallPrepPanel leadId={b.id} findings={a?.findings ?? []} />
+
           <PropSection icon="user" title="Point of contact">
-            {poc ? (
-              <>
-                <div className="poc-head">
-                  <span className="avatar-sm" aria-hidden="true">{initials(poc.name)}</span>
-                  <span className="who">
-                    <span className="nm">{poc.name}{poc.is_poc && <Badge tone="signal">POC</Badge>}</span>
-                    {poc.role && <span className="role">{poc.role}</span>}
-                  </span>
-                </div>
-                {poc.email && <a className="contact-link" href={`mailto:${poc.email}`}><Icon name="mail" size={14} /><span>{poc.email}</span></a>}
-                {poc.phone && <a className="contact-link" href={`tel:${poc.phone}`}><Icon name="phone" size={14} /><span>{poc.phone}</span></a>}
-                {poc.linkedin && safeHttpUrl(poc.linkedin) && <a className="contact-link" href={safeHttpUrl(poc.linkedin)!} target="_blank" rel="noreferrer"><Icon name="link" size={14} /><span>LinkedIn</span></a>}
-              </>
-            ) : <p className="muted small">{d.toContact ? `No point of contact yet. Suggested: ${d.toContact.value}` : "No point of contact yet."}</p>}
-            {foundPeople.length > 0 && !managePeople && (
-              <div className="found-box"><Icon name="sparkles" size={14} /><span className="grow">{foundPeople.length} more {foundPeople.length === 1 ? "person" : "people"} found on their site</span><button onClick={() => setManagePeople(true)}>Review</button></div>
-            )}
-            {managePeople
-              ? <><PeoplePanel leadId={b.id} people={d.people} contacts={d.contacts} onChange={() => load().catch(fail)} onError={setMsg} /><button className="link-btn" style={{ alignSelf: "flex-start", padding: 0 }} onClick={() => setManagePeople(false)}>Done</button></>
-              : foundPeople.length === 0 && <button className="link-btn" style={{ alignSelf: "flex-start", padding: 0 }} onClick={() => setManagePeople(true)}>{d.people.length ? "Manage people" : "Add a person"}</button>}
+            {managePeople ? <>
+              <PeoplePanel leadId={b.id} people={d.people} contacts={d.contacts} onChange={() => load().catch(fail)} onError={setMsg} />
+              <button type="button" className="btn sm clx-lead-done" onClick={() => setManagePeople(false)}><Icon name="check" size={14} />Done</button>
+            </> : <>
+              {poc ? (
+                <>
+                  <div className="poc-head">
+                    <span className="avatar-sm" aria-hidden="true">{initials(poc.name)}</span>
+                    <span className="who">
+                      <span className="nm">{poc.name}{poc.is_poc && <Badge tone="signal">POC</Badge>}</span>
+                      {poc.role && <span className="role">{poc.role}</span>}
+                    </span>
+                  </div>
+                  {poc.email && <a className="contact-link" href={`mailto:${poc.email}`}><Icon name="mail" size={14} /><span>{poc.email}</span></a>}
+                  {poc.phone && <a className="contact-link" href={`tel:${poc.phone}`}><Icon name="phone" size={14} /><span>{poc.phone}</span></a>}
+                  {poc.linkedin && safeHttpUrl(poc.linkedin) && <a className="contact-link" href={safeHttpUrl(poc.linkedin)!} target="_blank" rel="noreferrer"><Icon name="link" size={14} /><span>LinkedIn</span></a>}
+                </>
+              ) : <p className="clx-lead-pnone">{d.toContact ? <>No point of contact yet. Drafts go to <b>{d.toContact.value}</b> until you add one.</> : "No point of contact yet. Add the person you will write to."}</p>}
+              {foundPeople.length > 0 && (
+                <div className="found-box"><Icon name="sparkles" size={14} /><span className="grow">{foundPeople.length} more {foundPeople.length === 1 ? "person" : "people"} found on their site</span><button onClick={() => setManagePeople(true)}>Review</button></div>
+              )}
+              {foundPeople.length === 0 && <button type="button" className="btn sm clx-lead-done" onClick={() => setManagePeople(true)}><Icon name={d.people.length ? "users" : "plus"} size={14} />{d.people.length ? "Manage people" : "Add a person"}</button>}
+            </>}
           </PropSection>
+
+          <PropSection icon="send" title="Sequence">
+            <SequencePanel leadId={b.id} leadName={b.name} refreshKey={seqTick} onChanged={() => void load().catch(fail)}
+              startDisabled={!d.draft || !!d.draftPlaceholder || !!d.suppressed} startWhy={d.suppressed ? "Suppressed: outreach is turned off" : "Write a draft first"}
+              beforeStart={async () => (await composer.current?.save()) ?? true} />
+          </PropSection>
+
+          {a && <PropSection icon="image" title="Video audit">
+            <VideoPanel leadId={b.id} canStart={b.scan_stage === "full" && a.site_status === "ok"} whyNot={b.scan_stage !== "full" ? "Run a full audit on this lead first." : "The site didn't load on the last audit, so there is nothing to record."} />
+          </PropSection>}
 
           {a && <PropSection icon="send" title="Share & export">
             <div className="btn-row nowrap">
               <a className="btn" href={`/api/leads/${b.id}/report.html`} target="_blank" rel="noreferrer"><Icon name="eye" size={16} />Report</a>
               <a className="btn" href={`/api/leads/${b.id}/report.pdf`}><Icon name="file-text" size={16} />PDF</a>
-              <button className="btn" onClick={() => exportTo("gmail")} disabled={!d.draft || busy === "gmail" || !!d.suppressed} title={d.suppressed ? "Suppressed: exports are turned off" : d.draft ? "" : "Write a draft first"}><Icon name="mail" size={16} />{busy === "gmail" ? "Saving…" : "Gmail draft"}</button>
               <details className="menu share-more">
                 <summary className="btn sm icon-only" aria-label="More export options" title="More export options"><Icon name="more" size={16} /></summary>
                 <div className="menu-list">
-                  <label className="menu-check"><input className="cb" type="checkbox" checked={attachPdf} onChange={(e) => setAttachPdf(e.target.checked)} />Attach the audit PDF to Gmail drafts</label>
-                  <button onClick={(e) => { closeMenu(e); void exportTo("drive"); }} disabled={busy === "drive" || !!d.suppressed} title={d.suppressed ? "Suppressed: exports are turned off" : ""}>{busy === "drive" ? "Saving to Drive…" : "Save to Google Drive"}</button>
+                  <button onClick={(e) => { closeMenu(e); void exportToDrive(); }} disabled={busy === "drive" || !!d.suppressed} title={d.suppressed ? "Suppressed: exports are turned off" : ""}>{busy === "drive" ? "Saving to Drive…" : "Save to Google Drive"}</button>
                   {share.canRevoke && <button className="danger" onClick={(e) => { closeMenu(e); void revokeReport(); }}>{share.revokeLabel}</button>}
                 </div>
               </details>

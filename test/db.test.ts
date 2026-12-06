@@ -122,7 +122,7 @@ describe("db", () => {
     await insertAudit(env.DB, {
       business_id: b.id, site_status: "ok", partial: false, pagespeed_mobile: 40, lcp_ms: 5000, cls: 0.1,
       mobile_friendly: true, https: true, has_title: true, has_meta_description: false, has_contact_form: true,
-      copyright_year: 2019, latest_content_date: null, broken_link_count: 0, platform: "wix", seo_score: 55, accessibility_score: 0, score: 41, offer: "performance",
+      copyright_year: 2019, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: "wix", seo_score: 55, accessibility_score: 0, score: 41, offer: "performance",
       // v1-shaped finding, as stored by audits written before audit v2.
       findings: [{ code: "slow_mobile", group: "speed", severity: "high", points: 25, evidence: "x" } as any], raw_r2_key: null, mail_warning: "No mail records",
       health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
@@ -143,13 +143,29 @@ describe("db", () => {
     await insertAudit(env.DB, {
       business_id: b.id, site_status: "no_website", partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null,
       mobile_friendly: null, https: null, has_title: null, has_meta_description: null, has_contact_form: null,
-      copyright_year: null, latest_content_date: null, broken_link_count: null, platform: null, seo_score: null, accessibility_score: null, score: 100, offer: "new_site",
+      copyright_year: null, latest_content_date: null, broken_link_count: null, ad_tags: null, platform: null, seo_score: null, accessibility_score: null, score: 100, offer: "new_site",
       findings: [], raw_r2_key: null, mail_warning: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
     });
     const a = (await latestAudit(env.DB, b.id))!;
     expect(a.platform).toBeNull();
     expect(a.mail_warning).toBeNull();
     expect([a.seo_score, a.accessibility_score]).toEqual([null, null]);
+  });
+
+  it("stores ad tags as JSON: a list round-trips, an empty list stays [] and not null, and an uncrawled site is null", async () => {
+    const s = await createSearch(env.DB, { location: "A", businessType: "b", radiusKm: 1, maxResults: 5 });
+    const base = {
+      site_status: "ok" as const, partial: false, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null, https: null, has_title: null,
+      has_meta_description: null, has_contact_form: null, copyright_year: null, latest_content_date: null, broken_link_count: null, platform: null,
+      seo_score: null, accessibility_score: null, score: 10, offer: "new_site" as const, findings: [], raw_r2_key: null, mail_warning: null,
+      health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {},
+    };
+    for (const [id, tags, raw] of [["p-at1", ["google_ads", "meta_pixel"], '["google_ads","meta_pixel"]'], ["p-at2", [], "[]"], ["p-at3", null, null]] as const) {
+      const b = await upsertBusiness(env.DB, listing({ placeId: id }), s.id);
+      await insertAudit(env.DB, { ...base, business_id: b.id, ad_tags: tags as any });
+      expect((await latestAudit(env.DB, b.id))!.ad_tags).toEqual(tags);
+      expect((await env.DB.prepare(`SELECT ad_tags FROM audits WHERE business_id = ?`).bind(b.id).first<{ ad_tags: string | null }>())!.ad_tags).toBe(raw);
+    }
   });
 
   it("replaces contacts", async () => {

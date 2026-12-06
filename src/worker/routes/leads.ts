@@ -2,6 +2,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { Env } from "../env";
 import type { Business, LeadStatus } from "../types";
+import { hasNonDraftDocument } from "../db/documents";
+import { hasOnboarding } from "../db/onboardings";
+import { hasProject } from "../db/projects";
+import { hasSite } from "../db/sites";
 import { getBusiness, listAllBusinesses, listQuickStageBusinesses, updateLead, domainOf, setArchived, deleteBusiness, applyBulk, undoBulk, normalizeTag, setStarred } from "../db/businesses";
 import { createFilter, deleteFilter, FilterLimit, FilterNameTaken, listFilters } from "../db/filters";
 import { listPeople, createPerson, updatePerson, deletePerson, pocsFor } from "../db/people";
@@ -17,21 +21,22 @@ import { scoreFit } from "../scoring/fit";
 import { rankPromising } from "../scoring/promising";
 import { bestOffer } from "../services/best-offer";
 import { listContacts, contactsFor } from "../db/contacts";
-import { draftedIds, latestDraft, updateDraftBody, listDrafts, selectDraft, variantsOf } from "../db/drafts";
+import { draftedIds, isPlaceholderDraft, latestDraft, updateDraftBody, listDrafts, selectDraft, variantsOf } from "../db/drafts";
 import { activeReportFor, createReport, otherActiveCount, revokeReports, type ReportRow } from "../db/reports";
 import { pickRecipient } from "../recipient";
-import { regenerateDraft, TWEAKS, type Tweak } from "../pipeline/lead";
-import { depsFromEnv } from "../workflows";
+import { TWEAKS, createManualDraft, draftTaskState, requestDraft, type Tweak } from "../queue/leadDraft"; // also registers the lead.draft task kind
+import { cancelTasksFor } from "../queue/db";
+import { SITE_REVIEW_KIND } from "../queue/siteReview";
 import { checkSpend, PER_LEAD_COST } from "../cost";
+import { startFullScan } from "../audit/start";
 import { getSettings } from "../db/settings";
 import { composeEmail } from "../email/render";
 import { reportFor, reportFileName } from "../report/data";
 import { htmlToPdf } from "../render/render";
 import { renderDoc } from "../report/html";
-import { googleAccess, GoogleNotConnected } from "./google";
-import { buildMime, createGmailDraft, ensureFolder, uploadFile } from "../google/api";
+import { googleAccess, GoogleNotConnected } from "../google/access";
+import { ensureFolder, uploadFile } from "../google/api";
 import { setGoogleFolder } from "../db/google";
-import { pocFor } from "../db/people";
 
 const STATUSES = ["new", "reviewed", "contacted", "replied", "won", "lost", "skip"] as const;
 
@@ -47,7 +52,7 @@ export async function leadRows(db: D1Database, businesses: Business[]) {
       hasDraft: drafted.has(b.id),
       offer: audit?.offer ?? null, bestContact: best.contact?.value ?? null, hasEmail: !!best.emailContact || !!pocs.get(b.id)?.email,
       poc: pocs.get(b.id) ? { name: pocs.get(b.id)!.name, email: pocs.get(b.id)!.email } : null,
-      partial: audit?.partial ?? false, platform: audit?.platform ?? null, rating: b.rating, reviewCount: b.review_count,
+      partial: audit?.partial ?? false, platform: audit?.platform ?? null, adTags: audit?.ad_tags ?? null, rating: b.rating, reviewCount: b.review_count,
       fit: scoreFit(b, audit, profiles), scan_stage: b.scan_stage,
     };
   });
@@ -159,7 +164,9 @@ leadRoutes.get("/:id", async (c) => {
   const shown = audit && { ...audit, findings: audit.findings.map((f) => ({ ...f, stale: isStale(f, audit.created_at, now) })) };
   // Matched on the stale-flagged findings so `because` carries each finding's `stale` for the evidence badge.
   const best_offer = shown ? bestOffer(shown.findings, await listServices(c.env.DB, { activeOnly: true }), shown.offer) : null;
-  return c.json({ business, audit: shown, contacts, draft, variants, toContact, people, activity, changes, urgency: audit ? urgencyOf(audit.findings) : 0, best_offer,
+  // True while Claude has not reviewed the latest audit yet: its site.review task (keyed by the audit id) is still open.
+  const reviewPending = !!audit && !!(await c.env.DB.prepare(`SELECT 1 AS x FROM claude_tasks WHERE kind = ? AND dedupe_key = ? AND status IN ('pending','claimed')`).bind(SITE_REVIEW_KIND, audit.id).first());
+  return c.json({ business, audit: shown, reviewPending, contacts, draft, draftPlaceholder: !!draft && isPlaceholderDraft(draft), variants, toContact, people, activity, changes, urgency: audit ? urgencyOf(audit.findings) : 0, best_offer,
     fit: scoreFit(business, audit, profiles), suppressed: hit ? { reason: hit.reason, note: hit.note } : null });
 });
 
@@ -189,7 +196,7 @@ leadRoutes.get("/:id/report.pdf", async (c) => {
     "content-disposition": `attachment; filename="${reportFileName(r.data.business.name, "pdf")}"` } });
 });
 
-// Exports to the connected Google account. Gmail gets a draft only; nothing is ever sent.
+// Exports to the connected Google account (Drive only; outreach email goes through sequences and approvals).
 async function exportGuard(c: any, fn: () => Promise<Response>) {
   try { return await fn(); }
   catch (e) {
@@ -197,30 +204,6 @@ async function exportGuard(c: any, fn: () => Promise<Response>) {
     return c.json({ error: (e as Error).message }, 502);
   }
 }
-
-leadRoutes.post("/:id/gmail-draft", (c) => exportGuard(c, async () => {
-  const id = c.req.param("id");
-  const blocked = await suppressedResponse(c, id);
-  if (blocked) return blocked;
-  const body = await c.req.json<{ attachReport?: boolean }>().catch(() => ({} as { attachReport?: boolean }));
-  const attachReport = body.attachReport ?? (await getSettings(c.env.DB)).attach_audit_pdf !== 0;
-  const draft = await latestDraft(c.env.DB, id);
-  if (!draft) return c.json({ error: "Write a draft first" }, 400);
-  const { token } = await googleAccess(c.env, new URL(c.req.url).origin);
-  const contacts = await listContacts(c.env.DB, id);
-  const poc = await pocFor(c.env.DB, id);
-  const to = contacts.find((x) => x.id === draft.to_contact_id)?.value ?? poc?.email ?? null;
-  let attachment: { name: string; bytes: Uint8Array } | undefined;
-  if (attachReport) {
-    if (!c.env.BROWSER) return c.json({ error: "Attaching the PDF needs the Browser Rendering binding" }, 501);
-    const r = await reportFor(c.env, id);
-    if (r) attachment = { name: reportFileName(r.data.business.name, "pdf"), bytes: await htmlToPdf(c.env.BROWSER, r.html) };
-  }
-  const email = composeEmail(await getSettings(c.env.DB), draft);
-  const g = await createGmailDraft(fetch, token, buildMime({ to, subject: email.subject, body: email.text, html: email.html, attachment }));
-  await logActivity(c.env.DB, id, "export", `Gmail draft${attachment ? " with audit PDF" : ""}${to ? ` to ${to}` : ""}`);
-  return c.json({ ok: true, url: g.url });
-}));
 
 leadRoutes.post("/:id/drive", (c) => exportGuard(c, async () => {
   const id = c.req.param("id");
@@ -233,7 +216,7 @@ leadRoutes.post("/:id/drive", (c) => exportGuard(c, async () => {
   if (folder !== row.folder_id) await setGoogleFolder(c.env.DB, folder);
   const name = r.data.business.name;
   const draft = await latestDraft(c.env.DB, id);
-  const email = draft ? composeEmail(await getSettings(c.env.DB), draft) : null;
+  const email = draft && !isPlaceholderDraft(draft) ? composeEmail(await getSettings(c.env.DB), draft) : null;
   const doc = await uploadFile(fetch, token, { name: `${name} – website audit & proposal`, parents: [folder], mimeType: "application/vnd.google-apps.document" },
     { type: "text/html", bytes: renderDoc(r.data, email ? { subject: email.subject, body: email.text } : null) });
   let pdfUrl: string | null = null;
@@ -313,7 +296,16 @@ leadRoutes.post("/:id/suppress", async (c) => {
 leadRoutes.delete("/:id", async (c) => {
   const id = c.req.param("id");
   if (!(await getBusiness(c.env.DB, id))) return c.json({ error: "not found" }, 404);
-  await deleteBusiness(c.env.DB, id);
+  // A sent or signed proposal is a record we keep (e-signature retention): the lead stays while one exists.
+  if (await hasNonDraftDocument(c.env.DB, id)) return c.json({ error: "this lead has signed documents" }, 409);
+  // An onboarding is kept the same way: it hangs off the lead and its deal, so the lead is archived, not deleted.
+  if (await hasOnboarding(c.env.DB, id)) return c.json({ error: "this lead has an onboarding" }, 409);
+  // So is a project (with its tasks, time and change orders): the lead is archived, never deleted.
+  if (await hasProject(c.env.DB, id)) return c.json({ error: "this lead has a project" }, 409);
+  // And a site record (with its access checklist): the lead is archived, never deleted.
+  if (await hasSite(c.env.DB, id)) return c.json({ error: "this lead has a site record" }, 409);
+  await deleteBusiness(c.env.DB, id, c.env.RAW);
+  await cancelTasksFor(c.env.DB, "lead", id); // Claude work still queued for this lead (an AI review, say) is closed, so nobody does it
   return c.json({ ok: true });
 });
 
@@ -349,7 +341,7 @@ leadRoutes.patch("/:id/draft", async (c) => {
   return c.json({ ok: true });
 });
 
-// The email exactly as it would be saved to Gmail: body, signature, optional footer. Stateless, so the editor can preview unsaved edits.
+// The email exactly as it will be sent: body, signature, optional footer. Stateless, so the editor can preview unsaved edits.
 leadRoutes.post("/:id/draft/preview", async (c) => {
   const p = PatchDraft.safeParse(await c.req.json().catch(() => ({})));
   if (!p.success) return c.json({ error: "invalid" }, 400);
@@ -371,25 +363,40 @@ const Regenerate = z.object({
   focus: z.array(z.number().int().min(0).max(200)).max(10).optional(),
   croFocus: z.array(z.string().min(1).max(64)).max(10).optional(),
   tone: z.enum(["friendly_local", "consultative", "direct", "formal"]).nullable().optional(),
-  purpose: z.enum(["full_time", "freelance"]).optional(),
+  purpose: z.literal("freelance").optional(),
   tweak: z.enum(Object.keys(TWEAKS) as [Tweak, ...Tweak[]]).optional(),
-  sampleIds: z.array(z.string().min(1).max(64)).max(5).optional(),
 });
+// Asking for a draft queues it for Claude (the next queue session writes it) and answers at once. A second ask while one is queued gets that task back.
 leadRoutes.post("/:id/regenerate", async (c) => {
   const blocked = await suppressedResponse(c, c.req.param("id"));
   if (blocked) return blocked;
   const p = Regenerate.safeParse(await c.req.json().catch(() => ({})));
   if (!p.success) return c.json({ error: "invalid" }, 400);
-  const id = c.req.param("id");
   try {
-    const d = await regenerateDraft(depsFromEnv(c.env), id, {
+    const r = await requestDraft(c.env.DB, c.req.param("id"), {
       steeringNote: p.data.steeringNote?.trim() || null, focus: p.data.focus, croFocus: p.data.croFocus, tone: p.data.tone,
-      purpose: p.data.purpose, tweak: p.data.tweak, sampleIds: p.data.sampleIds,
+      purpose: p.data.purpose, tweak: p.data.tweak,
     });
-    const picked = (p.data.focus?.length ?? 0) + (p.data.croFocus?.length ?? 0);
-    await logActivity(c.env.DB, id, "draft", p.data.tweak ? `Rewrote the draft (${p.data.tweak.replace("_", " ")})`
-      : picked ? `Regenerated around ${picked} chosen issue(s)` : "Regenerated");
-    return c.json({ ...d, variants: await variantsOf(c.env.DB, d) });
+    return c.json({ queued: true, taskId: r.taskId }, 202);
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 400);
+  }
+});
+
+// Whether this lead's draft is waiting for Claude, so the composer can say so and poll.
+leadRoutes.get("/:id/draft-status", async (c) => {
+  const id = c.req.param("id");
+  if (!(await getBusiness(c.env.DB, id))) return c.json({ error: "not found" }, 404);
+  return c.json(await draftTaskState(c.env.DB, id));
+});
+
+// "Write it myself": an editable placeholder draft with nothing from Claude in it, for a lead that has none yet (a lead that has one gets it back).
+leadRoutes.post("/:id/draft/manual", async (c) => {
+  const blocked = await suppressedResponse(c, c.req.param("id"));
+  if (blocked) return blocked;
+  try {
+    const { draft: d, created } = await createManualDraft(c.env.DB, c.req.param("id"));
+    return c.json({ ...d, variants: await variantsOf(c.env.DB, d) }, created ? 201 : 200);
   } catch (e) {
     return c.json({ error: (e as Error).message }, 400);
   }
@@ -411,17 +418,9 @@ leadRoutes.post("/:id/reaudit", async (c) => {
 // Pays for the rest of a quick-scanned lead (screenshots, PageSpeed, AI review, draft). Any lead may be re-run this way;
 // the draft step skips a suppressed lead itself, so there is no suppression check here.
 leadRoutes.post("/:id/full-scan", async (c) => {
-  const id = c.req.param("id");
-  if (!(await getBusiness(c.env.DB, id))) return c.json({ error: "not found" }, 404);
-  const spend = await checkSpend(c.env.DB, PER_LEAD_COST);
-  if (!spend.ok) return c.json({ error: "spend limit", ...spend }, 402);
-  try {
-    await c.env.LEAD_WORKFLOW.create({ id: `fullscan-${id}-${Date.now()}`, params: { businessId: id, searchId: null, forceDraft: false, stage: "full" } });
-  } catch (e) {
-    return c.json({ error: String((e as Error)?.message ?? e).slice(0, 300) }, 502);
-  }
-  await logActivity(c.env.DB, id, "reaudit", "Full scan");
-  return c.json({ ok: true }, 202);
+  const r = await startFullScan(c.env, c.req.param("id"));
+  if (r.ok) return c.json({ ok: true }, 202);
+  return c.json(r.status === 402 ? { error: r.error, ...r.spend } : { error: r.error }, r.status);
 });
 
 const reportView = (r: ReportRow) => ({ token: r.token, url: `/r/${r.token}`, expiresAt: r.expires_at });

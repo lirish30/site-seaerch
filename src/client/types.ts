@@ -1,3 +1,6 @@
+import type { AdTag } from "../worker/adTagTypes";
+export { AD_TAG_LABEL } from "../worker/adTagTypes";
+export type { AdTag };
 export type LeadStatus = "new" | "reviewed" | "contacted" | "replied" | "won" | "lost" | "skip";
 export interface Business { id: string; name: string; category: string | null; address: string | null; phone: string | null;
   website_url: string | null; maps_url: string | null; lead_status: LeadStatus; notes: string | null; contacted_at: string | null; last_error: string | null;
@@ -11,7 +14,7 @@ export interface LeadRow { business: Business; score: number | null; health: num
   /** Severity and category of `topFinding` (the audit's first finding), null when there is no audit. */
   topSeverity: Severity | null; topCategory: AuditCategory | "site" | null; hasDraft: boolean; offer: string | null;
   bestContact: string | null; hasEmail: boolean; partial: boolean; poc: { name: string; email: string | null } | null;
-  platform: string | null; rating: number | null; reviewCount: number | null; fit: FitResult; scan_stage: ScanStage; }
+  platform: string | null; adTags: AdTag[] | null; rating: number | null; reviewCount: number | null; fit: FitResult; scan_stage: ScanStage; }
 
 export type AuditCategory = "design" | "content" | "cro" | "mobile" | "speed" | "technical";
 export type Severity = "critical" | "important" | "nice";
@@ -27,6 +30,8 @@ export interface Audit {
   findings: Finding[]; created_at: string; category_scores: Partial<Record<AuditCategory, number>>; ai_review: AiReview | null;
   screenshots: { desktop: string | null; mobile: string | null }; site_links: Record<string, string>; pagespeed_mobile: number | null;
   platform: string | null; seo_score: number | null; accessibility_score: number | null; mail_warning: string | null;
+  /** null = the site was not crawled; [] = crawled, no ad tags found. */
+  ad_tags: AdTag[] | null;
 }
 export interface Contact { id: string; type: string; value: string; source_url: string | null; person_name: string | null; role: string | null; }
 export interface Person { id: string; name: string; role: string | null; email: string | null; phone: string | null; linkedin: string | null; source: "manual" | "site"; is_poc: boolean; }
@@ -68,6 +73,10 @@ export interface FitResult { fit: number | null; profile: { id: string; name: st
 
 export type SuppressionReason = "client" | "opt_out" | "competitor" | "active_deal" | "other";
 export interface Suppression { id: string; kind: "domain" | "place_id"; value: string; reason: SuppressionReason; note: string | null; created_at: string; }
+export type DncKind = "email" | "domain" | "name";
+export type DncReason = "client" | "opt_out" | "competitor" | "active_deal" | "bounced" | "webfor" | "other";
+/** GET /api/do-not-contact: addresses, domains and company names outreach never writes to. */
+export interface DoNotContact { id: string; kind: DncKind; value: string; reason: DncReason; note: string | null; created_at: string; }
 /** `suppressed` on GET /api/leads/:id: the reason and note of the list entry this lead matches, or null. */
 export interface LeadSuppression { reason: SuppressionReason; note: string | null; }
 
@@ -96,10 +105,37 @@ export interface BulkResult { updated: number; skipped: number; keptStarred?: nu
 export interface UndoResult { restored: number; skipped: number; }
 export interface SavedFilter { id: string; name: string; query: string; created_at: string; }
 
-export type TodayKind = "follow_up_due" | "draft_unsent" | "stalled_deal" | "starred_idle" | "promising_quick_scan";
+export type TodayKind = "follow_up_due" | "draft_unsent" | "stalled_deal" | "starred_idle" | "promising_quick_scan" | "proposal_follow_up" | "onboarding_attention" | "project_attention" | "billing_attention" | "access_missing" | "site_incident" | "care_edit_hours" | "seo_waiting" | "ladder_due";
 /** One thing to do today (GET /api/today). `id` is `${kind}:${businessId}`; `due` is set for follow-ups only. */
 export interface TodayItem { id: string; kind: TodayKind; businessId: string; businessName: string; reason: string; due: string | null; priority: number; }
 
 /** GET /api/outreach: the leads in one outreach queue with each one's current draft, and the size of every queue. */
-export interface OutreachCounts { drafts: number; followups: number; contacted: number; replied: number; full_time: number; freelance: number }
+export interface OutreachCounts { drafts: number; followups: number; contacted: number; replied: number; freelance: number }
 export type OutreachView = "drafts" | "followups" | "contacted" | "replied";
+
+/** GET /api/mailboxes. The password is a Worker secret and never travels; `passwordSet` only says whether it exists. */
+export type MailboxKey = "outreach" | "main";
+export interface Mailbox {
+  key: MailboxKey; enabled: 0 | 1;
+  smtp_host: string; smtp_port: number; imap_host: string; imap_port: number;
+  username: string; from_email: string; from_name: string;
+  warmup_started_at: string | null; last_sync_at: string | null; last_sync_error: string | null;
+  passwordSet: boolean;
+}
+
+export type CampaignStatus = "testing" | "active" | "archived";
+export type StepKind = "email" | "call" | "checkin";
+export type OffsetKind = "business" | "calendar";
+/** GET /api/campaigns/:id (the list has no `steps`). */
+export interface Campaign {
+  id: string; name: string; niche: string; region: string; towns: string[];
+  status: CampaignStatus; est_job_value_usd: number | null; created_at: string;
+  video_email: 0 | 1;
+  steps?: SequenceStep[];
+}
+export interface SequenceStep {
+  id: string; campaign_id: string; idx: number; kind: StepKind;
+  offset_days: number; offset_kind: OffsetKind; subject: string; variants: string[];
+  /** 'draft': the body is written per lead from its draft (Email 1), so there are no variants to edit. */
+  body_source: "variants" | "draft";
+}

@@ -8,6 +8,8 @@ import { insertDraft } from "../src/worker/db/drafts";
 import { saveSettings } from "../src/worker/db/settings";
 import { REPORT_TTL_DAYS } from "../src/worker/db/reports";
 import type { Finding } from "../src/worker/types";
+import { setVideoStatus } from "../src/worker/db/videoAudits";
+import { renderedVideo } from "./fixtures/video";
 
 let cookie = "";
 const api = (path: string, init: RequestInit = {}) =>
@@ -35,7 +37,7 @@ const wait = () => new Promise((r) => setTimeout(r, 5));
 async function seedAudit(businessId: string, o: { findings?: Finding[]; partial?: boolean; score?: number } = {}) {
   await wait();
   return insertAudit(env.DB, { business_id: businessId, site_status: "ok", partial: o.partial ?? false, pagespeed_mobile: 31, lcp_ms: 4100, cls: 0.2, mobile_friendly: null,
-    https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0, platform: "wix",
+    https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0, ad_tags: null, platform: "wix",
     seo_score: 62, accessibility_score: 71, score: o.score ?? 8675, offer: "new_site", findings: o.findings ?? FINDINGS, raw_r2_key: "raw/SECRET-R2-KEY", mail_warning: "SECRET-MAIL-WARNING no mail records bounce",
     health_score: 4321, niche: "SECRET-NICHE", category_scores: { design: 13 }, ai_review: null,
     screenshots: { desktop: "shots/SECRET-DESKTOP.jpg", mobile: null }, site_links: { contact: "https://secret-site.example/SECRET-CONTACT" } });
@@ -150,7 +152,7 @@ describe("report management API", () => {
 });
 
 describe("public report endpoint", () => {
-  const KEYS = ["auditedAt", "businessName", "counts", "expiresAt", "findings", "partial", "sender", "website"];
+  const KEYS = ["auditedAt", "bookingUrl", "businessName", "counts", "expiresAt", "findings", "partial", "sender", "video", "website"];
 
   it("returns exactly the documented key set, ordered high -> low, with no internal data", async () => {
     const { b, a } = await seedLead("Ace Plumbing");
@@ -266,5 +268,29 @@ describe("public report endpoint", () => {
       expect((await pub("A".repeat(42))).status).toBe(404);
       expect(calls).toBe(0);
     } finally { (env.DB as any).prepare = orig; }
+  });
+});
+
+describe("public report video", () => {
+  it("public report has video only after publish", async () => {
+    await saveSettings(env.DB, { booking_url: "https://cal.example.com/me", ai_voice_note: 1 });
+    const { v, token } = await renderedVideo();
+    const before = await (await pub(token)).json<any>();
+    expect(before.video).toBeNull();
+    expect(before.bookingUrl).toBe("");
+    await setVideoStatus(env.DB, v.id, "published");
+    const after = await (await pub(token)).json<any>();
+    expect(after.video).toEqual({ durationMs: 95_000, aiVoiceNote: true });
+    expect(after.bookingUrl).toBe("https://cal.example.com/me");
+    // nothing about where the files live
+    const text = JSON.stringify(after);
+    for (const s of [v.id, "video/", "out/", ".mp4"]) expect(text).not.toContain(s);
+    // the note is derived: off in settings, or no cloned line, means no note
+    await saveSettings(env.DB, { ai_voice_note: 0 });
+    expect((await (await pub(token)).json<any>()).video.aiVoiceNote).toBe(false);
+    await saveSettings(env.DB, { ai_voice_note: 1 });
+    const own = await renderedVideo({ source: "recorded" });
+    await setVideoStatus(env.DB, own.v.id, "published");
+    expect((await (await pub(own.token)).json<any>()).video.aiVoiceNote).toBe(false); // every line recorded: no cloned voice to disclose
   });
 });

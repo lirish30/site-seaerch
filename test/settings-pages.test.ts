@@ -1,6 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { regenerateDraft, type LeadDeps } from "../src/worker/pipeline/lead";
+import { writeDraft } from "./fixtures/draftTask";
 import { saveSettings } from "../src/worker/db/settings";
 import { lastMonths, monthlySpend, recordUsage } from "../src/worker/db/usage";
 import { saveGoogleAuth } from "../src/worker/db/google";
@@ -41,41 +41,41 @@ describe("usage history", () => {
   });
 });
 
-describe("mailing footer and Gmail defaults", () => {
-  afterEach(async () => { await saveSettings(env.DB, { footer_freelance: 1, footer_full_time: 0, attach_audit_pdf: 1, default_purpose: "full_time" }); });
+describe("mailing footer and email defaults", () => {
+  afterEach(async () => { await saveSettings(env.DB, { footer_freelance: 1, attach_audit_pdf: 1 }); });
   const put = (body: unknown) => api("/api/settings", { method: "PUT", body: JSON.stringify(body) });
 
-  it("defaults to what drafts already did: footer on for freelance, off for full-time, PDF attached", async () => {
+  it("defaults to what drafts already did: footer on, PDF attached", async () => {
     const s = (await (await api("/api/settings")).json<any>()).settings;
-    expect([s.footer_freelance, s.footer_full_time, s.attach_audit_pdf]).toEqual([1, 0, 1]);
+    expect([s.footer_freelance, s.attach_audit_pdf]).toEqual([1, 1]);
   });
-  it("saves the three switches and rejects anything but 0 or 1", async () => {
-    const r = await put({ footer_full_time: 1, attach_audit_pdf: 0 });
-    expect(await r.json()).toMatchObject({ footer_full_time: 1, attach_audit_pdf: 0, footer_freelance: 1 });
+  it("saves the two switches and rejects anything but 0 or 1", async () => {
+    const r = await put({ attach_audit_pdf: 0 });
+    expect(await r.json()).toMatchObject({ attach_audit_pdf: 0, footer_freelance: 1 });
     expect((await put({ footer_freelance: 2 })).status).toBe(400);
     expect((await put({ footer_freelance: "yes" })).status).toBe(400);
   });
 
-  const deps = (): LeadDeps => ({ db: env.DB, raw: env.RAW, pagespeedKey: "K", fetch: async () => new Response(""), now: () => new Date(),
-    claude: async () => ({ variants: [{ angle: "A", subject: "S", body: "B" }], to_contact_id: null, recipient_reason: "r" }) }) as unknown as LeadDeps;
   it("new drafts take their footer default from the settings", async () => {
     const b = await seedBusiness(); await seedLeadAudit(b.id);
-    await saveSettings(env.DB, { footer_full_time: 1, footer_freelance: 0 });
-    expect((await regenerateDraft(deps(), b.id, { purpose: "full_time" })).include_footer).toBe(true);
-    expect((await regenerateDraft(deps(), b.id, { purpose: "freelance" })).include_footer).toBe(false);
-    await saveSettings(env.DB, { footer_full_time: 0, footer_freelance: 1 });
-    expect((await regenerateDraft(deps(), b.id, { purpose: "full_time" })).include_footer).toBe(false);
-    expect((await regenerateDraft(deps(), b.id, { purpose: "freelance" })).include_footer).toBe(true);
+    await saveSettings(env.DB, { footer_freelance: 0 });
+    expect((await writeDraft(b.id)).include_footer).toBe(false);
+    await saveSettings(env.DB, { footer_freelance: 1 });
+    expect((await writeDraft(b.id)).include_footer).toBe(true);
   });
 });
 
 describe("google status", () => {
   it("reports when it was connected (only while connected), and the callback returns to the Google page", async () => {
     await env.DB.prepare(`DELETE FROM google_auth`).run();
-    expect(await (await api("/api/google/status")).json()).toEqual({ configured: false, connected: false, email: null });
-    await saveGoogleAuth(env.DB, "me@example.com", "sealed");
+    expect(await (await api("/api/google/status")).json()).toEqual({ configured: false, connected: false, email: null, calendar: false, traffic: false, profile: false });
+    await saveGoogleAuth(env.DB, "me@example.com", "sealed", null);
     const st = await (await api("/api/google/status")).json<any>();
-    expect(st).toMatchObject({ connected: true, email: "me@example.com" });
+    expect(st).toMatchObject({ connected: true, email: "me@example.com", calendar: false }); // connected before the calendar scopes: needs a reconnect
+    await saveGoogleAuth(env.DB, "me@example.com", "sealed", "openid email https://www.googleapis.com/auth/calendar.events");
+    expect(await (await api("/api/google/status")).json()).toMatchObject({ connected: true, calendar: false }); // partial grant: one Calendar box was unticked
+    await saveGoogleAuth(env.DB, "me@example.com", "sealed", "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy");
+    expect(await (await api("/api/google/status")).json()).toMatchObject({ connected: true, calendar: true });
     expect(Date.parse(st.connected_at)).not.toBeNaN();
     await env.DB.prepare(`DELETE FROM google_auth`).run();
     const cb = await SELF.fetch("https://x/api/google/callback?code=c&state=bad", { redirect: "manual" });

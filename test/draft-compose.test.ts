@@ -1,10 +1,10 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
-import { regenerateDraft, type LeadDeps } from "../src/worker/pipeline/lead";
 import { latestDraft, listDrafts, selectDraft, variantsOf } from "../src/worker/db/drafts";
-import { createWorkSample } from "../src/worker/db/workSamples";
 import { saveSettings } from "../src/worker/db/settings";
+import { createWorkSample } from "../src/worker/db/workSamples";
 import { seedBusiness, seedLeadAudit } from "./fixtures/cro";
+import { three, writeDraft } from "./fixtures/draftTask";
 
 let cookie = "";
 const api = (path: string, init: RequestInit = {}) =>
@@ -18,102 +18,38 @@ beforeAll(async () => {
 
 beforeEach(async () => { await env.DB.prepare(`DELETE FROM work_samples`).run(); });
 
-const three = (tag = "") => ({
-  variants: [1, 2, 3].map((n) => ({ angle: `Angle ${n}`, subject: `Subject ${n}${tag}`, body: `Body ${n}${tag}` })),
-  to_contact_id: null, recipient_reason: "r",
-});
-function leadDeps(reply: (p: { system: string; user: string }) => unknown, seen: { system: string; user: string }[] = []): LeadDeps {
-  return { db: env.DB, raw: env.RAW, pagespeedKey: "K", fetch: async () => new Response(""), now: () => new Date(),
-    claude: async (p: { system: string; user: string }) => { seen.push(p); return reply(p); } } as unknown as LeadDeps;
-}
 async function lead() {
   const b = await seedBusiness();
   await seedLeadAudit(b.id);
   return b;
 }
 
-describe("writing a draft for a purpose", () => {
-  it("full-time: stores every variant in one group, first one current, footer off", async () => {
+describe("writing a draft", () => {
+  it("stores every variant in one group, first one current, footer on", async () => {
     const b = await lead();
-    await saveSettings(env.DB, { default_purpose: "full_time" });
-    const d = await regenerateDraft(leadDeps(() => three()), b.id);
-    expect([d.purpose, d.include_footer, d.angle, d.subject, d.variant_index]).toEqual(["full_time", false, "Angle 1", "Subject 1", 0]);
+    const d = await writeDraft(b.id);
+    expect([d.purpose, d.include_footer, d.angle, d.subject, d.variant_index]).toEqual(["freelance", true, "Angle 1", "Subject 1", 0]);
     const current = (await latestDraft(env.DB, b.id))!;
     expect(current.id).toBe(d.id);
     const group = await variantsOf(env.DB, current);
     expect(group.map((v) => [v.variant_index, v.angle, v.purpose, v.include_footer])).toEqual([
-      [0, "Angle 1", "full_time", false], [1, "Angle 2", "full_time", false], [2, "Angle 3", "full_time", false]]);
+      [0, "Angle 1", "freelance", true], [1, "Angle 2", "freelance", true], [2, "Angle 3", "freelance", true]]);
     expect(new Set(group.map((v) => v.variant_group)).size).toBe(1);
     expect(new Set(group.map((v) => v.created_at)).size).toBe(1);
-  });
-
-  it("freelance: footer on, and the full-time work samples stay out of the prompt", async () => {
-    const b = await lead();
-    await createWorkSample(env.DB, { title: "Secret Sample", url: "https://logan.dev/secret", result_line: "", tags: "" });
-    const seen: { system: string; user: string }[] = [];
-    const d = await regenerateDraft(leadDeps(() => three(), seen), b.id, { purpose: "freelance" });
-    expect([d.purpose, d.include_footer]).toEqual(["freelance", true]);
-    expect(seen[0].system).toContain("mini proposal");
-    expect(seen[0].user).not.toContain("Secret Sample");
-  });
-
-  it("uses the account's default purpose when none is given", async () => {
-    const b = await lead();
-    await saveSettings(env.DB, { default_purpose: "freelance" });
-    expect((await regenerateDraft(leadDeps(() => three()), b.id)).purpose).toBe("freelance");
-    await saveSettings(env.DB, { default_purpose: "full_time" });
-    expect((await regenerateDraft(leadDeps(() => three()), b.id)).purpose).toBe("full_time");
-  });
-
-  it("full-time cites only the work samples that fit, and a pick overrides the match", async () => {
-    const b = await lead();
-    await createWorkSample(env.DB, { title: "Alpha Build", url: "https://logan.dev/alpha", result_line: "Did a thing", tags: "zzzz" });
-    const z = await createWorkSample(env.DB, { title: "Zeta Build", url: "https://logan.dev/zeta", result_line: "", tags: "yyyy" });
-    const seen: { system: string; user: string }[] = [];
-    await regenerateDraft(leadDeps(() => three(), seen), b.id, { purpose: "full_time", sampleIds: [z.id] });
-    expect(seen[0].user).toContain("https://logan.dev/zeta");
-    expect(seen[0].user).not.toContain("https://logan.dev/alpha");
   });
 });
 
 describe("tweaking the current draft", () => {
-  it("rewrites it with one instruction, keeps purpose and footer choice, and writes one new draft", async () => {
-    const b = await lead();
-    await regenerateDraft(leadDeps(() => three()), b.id, { purpose: "full_time" });
-    const before = (await listDrafts(env.DB, b.id)).length;
-    const seen: { system: string; user: string }[] = [];
-    const d = await regenerateDraft(leadDeps(() => ({ variants: [{ angle: "Shorter", subject: "Tight", body: "Short body" }], to_contact_id: null, recipient_reason: "r" }), seen), b.id, { tweak: "shorter" });
-    expect(seen[0].user).toContain("Current draft to revise:");
-    expect(seen[0].user).toContain("Subject: Subject 1");
-    expect(seen[0].user).toContain("cut it by about a third");
-    expect(seen[0].system).toMatch(/exactly 1 variant/);
-    expect([d.purpose, d.include_footer, d.subject]).toEqual(["full_time", false, "Tight"]);
-    expect((await listDrafts(env.DB, b.id)).length).toBe(before + 1);
-    expect((await latestDraft(env.DB, b.id))!.id).toBe(d.id);
-  });
-
   it("refuses to tweak when there is no draft yet", async () => {
     const b = await lead();
-    await expect(regenerateDraft(leadDeps(() => three()), b.id, { tweak: "warmer" })).rejects.toThrow(/Write a draft first/);
-  });
-
-  it("swap_samples sets aside the samples the current draft already links", async () => {
-    const b = await lead();
-    await createWorkSample(env.DB, { title: "First Work", url: "https://logan.dev/first", result_line: "", tags: "" });
-    await createWorkSample(env.DB, { title: "Second Work", url: "https://logan.dev/second", result_line: "", tags: "" });
-    await regenerateDraft(leadDeps(() => ({ variants: [{ angle: "a", subject: "s", body: "See https://logan.dev/first for more" }], to_contact_id: null, recipient_reason: "r" })), b.id, { purpose: "full_time" });
-    const seen: { system: string; user: string }[] = [];
-    await regenerateDraft(leadDeps(() => ({ variants: [{ angle: "a", subject: "s", body: "b" }], to_contact_id: null, recipient_reason: "r" }), seen), b.id, { tweak: "swap_samples" });
-    const listed = seen[0].user.split("Work samples you may cite (only these):")[1].split("Contacts:")[0];
-    expect(listed).not.toContain("https://logan.dev/first");
-    expect(listed).toContain("https://logan.dev/second");
+    await expect(writeDraft(b.id, { tweak: "warmer" })).rejects.toThrow(/Write a draft first/);
   });
 });
 
 describe("picking a variant", () => {
   it("makes it the current draft while the group keeps its order", async () => {
     const b = await lead();
-    const first = await regenerateDraft(leadDeps(() => three()), b.id);
+    const first = await writeDraft(b.id);
     const group = await variantsOf(env.DB, first);
     const picked = await selectDraft(env.DB, b.id, group[2].id, new Date(Date.now() + 5000));
     expect(picked!.id).toBe(group[2].id);
@@ -124,7 +60,7 @@ describe("picking a variant", () => {
   it("will not select a draft that belongs to another lead", async () => {
     const mine = await lead();
     const other = await lead();
-    const d = await regenerateDraft(leadDeps(() => three()), other.id);
+    const d = await writeDraft(other.id);
     expect(await selectDraft(env.DB, mine.id, d.id)).toBeNull();
   });
 });
@@ -132,7 +68,7 @@ describe("picking a variant", () => {
 describe("draft routes", () => {
   it("lead detail returns the variants, select switches the current one, patch toggles the footer", async () => {
     const b = await lead();
-    const first = await regenerateDraft(leadDeps(() => three()), b.id);
+    const first = await writeDraft(b.id);
     const group = await variantsOf(env.DB, first);
 
     const detail = await (await api(`/api/leads/${b.id}`)).json<any>();
@@ -157,7 +93,7 @@ describe("draft routes", () => {
   it("previews the composed email without saving anything", async () => {
     await saveSettings(env.DB, { signature: "Logan\nIrish Web", physical_address: "1 Main St", opt_out_line: "Reply stop." });
     const b = await lead();
-    await regenerateDraft(leadDeps(() => three()), b.id);
+    await writeDraft(b.id);
     const before = (await latestDraft(env.DB, b.id))!;
     const r = await send(`/api/leads/${b.id}/draft/preview`, "POST", { subject: "Hi", body: "Hello there", include_footer: true });
     const e = await r.json<any>();
@@ -208,14 +144,12 @@ describe("profile and signature settings", () => {
   const put = (body: unknown) => send("/api/settings", "PUT", body);
 
   it("saves the profile fields", async () => {
-    const r = await put({ role_title: "Front-end developer", bio: "I build things.", availability: "January", goal_line: "A full-time role", resume_url: "https://logan.dev/resume.pdf", default_purpose: "freelance" });
+    const r = await put({ role_title: "Front-end developer", bio: "I build things.", availability: "January", goal_line: "Agency projects", resume_url: "https://logan.dev/resume.pdf" });
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ role_title: "Front-end developer", resume_url: "https://logan.dev/resume.pdf", default_purpose: "freelance" });
-    await put({ default_purpose: "full_time" });
+    expect(await r.json()).toMatchObject({ role_title: "Front-end developer", resume_url: "https://logan.dev/resume.pdf" });
   });
 
-  it("rejects a bad purpose or resume link", async () => {
-    expect((await put({ default_purpose: "spam" })).status).toBe(400);
+  it("rejects a bad resume link", async () => {
     expect((await put({ resume_url: "javascript:alert(1)" })).status).toBe(400);
     expect((await put({ resume_url: "" })).status).toBe(200);
   });

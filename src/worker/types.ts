@@ -1,3 +1,4 @@
+import type { AdTag } from "./adTagTypes";
 export type LeadStatus = "new" | "reviewed" | "contacted" | "replied" | "won" | "lost" | "skip";
 export type SiteStatus = "ok" | "no_website" | "unreachable" | "parked" | "blocked";
 // Detected site builder. Audit.platform is null when the site was not crawled; "other" means crawled but unrecognised.
@@ -65,6 +66,7 @@ export interface Search {
   found_count: number; processed_count: number; created_at: string;
   new_only: 0 | 1; // Radar-started: only businesses never audited get the per-lead pipeline
   quick_scan: 0 | 1; // its leads run the quick stage (no render, PageSpeed, AI review or draft); Radar searches never set it
+  campaign_id: string | null; // set when a campaign's run-searches started it
 }
 
 /** How far a lead's audit has been paid for: 'quick' is crawl + score only, 'full' adds screenshots, PageSpeed, AI review and a draft. */
@@ -116,7 +118,20 @@ export interface Person {
   linkedin: string | null; source: "manual" | "site"; is_poc: boolean; created_at: string;
 }
 
-export type ActivityKind = "status" | "archived" | "restored" | "website" | "reaudit" | "score_flagged" | "export" | "draft" | "cro_audit" | "suppressed" | "import" | "bulk" | "today_done" | "snoozed" | "starred" | "unstarred" | "note";
+export const ACTIVITY_KINDS = [
+  "status", "archived", "restored", "website", "reaudit", "score_flagged", "export", "draft", "cro_audit", "suppressed", "import", "bulk",
+  "today_done", "snoozed", "starred", "unstarred", "note", "email_sent", "email_reply", "email_bounce",
+  "video_watch", "deal_created", "deal_moved", "booked", "booking_cancelled", "call_prep",
+  "call_recap", "followup_booked", "proposal_sent", "proposal_viewed", "proposal_signed", "proposal_void", "deposit_paid",
+  "onboarding_started", "onboarding_welcome", "onboarding_submitted", "onboarding_received", "onboarding_waiting", "onboarding_resumed",
+  "project_started", "project_milestone", "project_done", "change_order_sent", "change_order_signed", "change_order_paid", "change_order_void", "change_order_declined",
+  "invoice_sent", "invoice_paid", "billing_hold_placed", "site_added", "access_changed", "site_changed", "meeting_recorded",
+  "site_down", "site_back", "domain_expiring", "care_updated", "care_rolled_back", "care_report_sent",
+  "seo_report_sent", "seo_baseline",
+  "grade_set", "ladder_sent", "auto_approved", "studio_posted",
+  "traffic_linked", "strategy_sent",
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export interface Activity { id: string; business_id: string; kind: ActivityKind; detail: string | null; created_at: string; }
 
 export interface Audit {
@@ -132,10 +147,14 @@ export interface Audit {
   ai_review: AiReview | null; screenshots: { desktop: string | null; mobile: string | null };
   site_links: Partial<Record<PageKind, string>>;
   platform: Platform | null; seo_score: number | null; accessibility_score: number | null;
+  /** Google Ads / Meta Pixel tags found on the site. null = not crawled; [] = crawled, none found. Never scored. */
+  ad_tags: AdTag[] | null;
   /** A note for the owner only (mail domain has no MX): never a finding, never scored, never sent to the drafter or the report. */
   mail_warning: string | null;
+  /** R2 key of the JSON of everything `score()` was given except the review, so the audit can be re-scored when the AI review arrives. Null for older audits. */
+  score_inputs_key: string | null;
 }
-export type AuditInsert = Omit<Audit, "id" | "created_at">;
+export type AuditInsert = Omit<Audit, "id" | "created_at" | "score_inputs_key"> & { score_inputs_key?: string | null };
 
 export type ContactType = "email" | "form" | "phone" | "social";
 export interface ContactInput {
@@ -144,8 +163,8 @@ export interface ContactInput {
 }
 export interface Contact extends ContactInput { id: string; business_id: string; }
 
-export type Purpose = "full_time" | "freelance";
-export const PURPOSES: readonly Purpose[] = ["full_time", "freelance"];
+export type Purpose = "freelance";
+export const PURPOSES: readonly Purpose[] = ["freelance"];
 
 export interface Draft {
   id: string; business_id: string; audit_id: string | null; to_contact_id: string | null;
@@ -179,9 +198,26 @@ export interface Settings {
   role_title: string; bio: string; availability: string; resume_url: string; goal_line: string;
   /** JSON of a Signature, or "" to use the plain-text `signature`. */
   signature_json: string;
-  default_purpose: Purpose;
-  /** 1/0: new freelance / full-time drafts carry the mailing footer; Gmail drafts attach the audit PDF unless the request says otherwise. */
-  footer_freelance?: number; footer_full_time?: number; attach_audit_pdf?: number;
+  /** 1/0: new drafts carry the mailing footer. `attach_audit_pdf` is no longer used (cold email carries no attachment); the column and key stay so no migration is needed. */
+  footer_freelance?: number; attach_audit_pdf?: number;
+  /** The engine the owner picked in the blind voice test, or null (nothing picked yet, or they record their own lines). */
+  voice_engine: "qwen3-tts" | "chatterbox" | "openvoice-v2" | null;
+  /** R2 key of the owner's reference recording, or null. */
+  voice_ref_key: string | null;
+  /** https URL (or "") a video's call to action points to. */
+  booking_url: string;
+  /** 1/0: a video says its voice is AI. */
+  ai_voice_note: number;
+  /** JSON of a BookingConfig (availability windows, notice, buffer, budget options), or "{}" for the defaults. */
+  booking_config: string;
+  /** JSON of a DocumentsConfig (legal-review record, late fee, proposal expiry), or "{}" for the defaults. */
+  documents_config: string;
+  /** JSON of a WorkConfig (cost rate, week start, timer cap), or "{}" for the defaults. */
+  work_config: string;
+  /** JSON of a MoneyConfig (the freedom-number target in cents), or "{}" for the defaults. */
+  money_config: string;
+  /** JSON of a BillingConfig (invoice terms, reminder offsets, pause and term-notice days), or "{}" for the defaults. */
+  billing_config: string;
 }
 export type TonePreset = "friendly_local" | "consultative" | "direct" | "formal";
 export type EmailLength = "short" | "medium" | "long";

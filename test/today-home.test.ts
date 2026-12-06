@@ -7,7 +7,7 @@ const item = (kind: TodayKind, businessId = "b", extra: Partial<TodayItem> = {})
   ({ id: `${kind}:${businessId}`, kind, businessId, businessName: businessId, reason: "r", due: null, priority: 1, ...extra });
 const summary = (over: Partial<TodaySummary> = {}): TodaySummary => ({
   hot: { total: 24, newThisWeek: 6 }, drafts: { ready: 11, waiting: 4 }, replied: { total: 7, thisWeek: 3 }, won: { thisMonth: 2, valueThisMonth: 9400, openValue: 18200 },
-  pipeline: { new: 86, reviewed: 32, contacted: 18, replied: 7, won: 4, lost: 3, skip: 2 }, totalLeads: 152, fullScanCostUsd: 0.0455, recent: [], ...over,
+  pipeline: { new: 86, reviewed: 32, contacted: 18, replied: 7, won: 4, lost: 3, skip: 2 }, totalLeads: 152, recent: [], ...over,
 });
 const at = (h: number) => new Date(2026, 9, 15, h, 30);
 
@@ -18,6 +18,16 @@ describe("Home rows", () => {
     expect(itemLink(item("draft_unsent", "x"))).toBe("/leads/x?tab=email");
     expect(itemLink(item("promising_quick_scan"))).toBeNull();
   });
+  it("sends a project row to that client's projects, not the lead page", () => {
+    expect(itemLink(item("project_attention", "abc-1"))).toBe("/projects?businessId=abc-1");
+    expect(itemLink(item("project_attention", "a b/c"))).toBe("/projects?businessId=a%20b%2Fc");
+    expect(itemLink(item("billing_attention", "abc-1"))).toBe("/billing?businessId=abc-1");
+    expect(itemLink(item("access_missing", "abc-1"))).toBe("/clients/abc-1");
+    expect(itemLink(item("access_missing", "a b/c"))).toBe("/clients/a%20b%2Fc");
+    expect(itemLink(item("site_incident", "abc-1"))).toBe("/clients/abc-1");
+    expect(itemLink(item("site_incident", "a b/c"))).toBe("/clients/a%20b%2Fc");
+    expect(itemLink(item("onboarding_attention", "x"))).toBe("/leads/x");
+  });
   it("counts each filter pill, hiding Saved until something is saved", () => {
     const items = [item("follow_up_due", "1"), item("follow_up_due", "2"), item("draft_unsent"), item("stalled_deal"), item("promising_quick_scan")];
     expect(filterPills(items).map((p) => `${p.label} ${p.count}`)).toEqual(["All 5", "Follow-ups 2", "Drafts 1", "Deals 1", "Scans 1"]);
@@ -25,6 +35,19 @@ describe("Home rows", () => {
     expect(filterPills([]).map((p) => p.count)).toEqual([0, 0, 0, 0, 0]);
     expect(filterItems(items, "follow_up_due")).toHaveLength(2);
     expect(filterItems(items, "all")).toHaveLength(5);
+    // The Proposals pill, like Saved, shows only once there is a proposal to chase.
+    expect(filterPills([...items, item("proposal_follow_up")]).map((p) => `${p.label} ${p.count}`)).toEqual(["All 6", "Follow-ups 2", "Drafts 1", "Deals 1", "Proposals 1", "Scans 1"]);
+    // The Onboarding pill follows the same rule, and sits after Proposals.
+    expect(filterPills([...items, item("proposal_follow_up"), item("onboarding_attention")]).map((p) => `${p.label} ${p.count}`)).toEqual(["All 7", "Follow-ups 2", "Drafts 1", "Deals 1", "Proposals 1", "Onboarding 1", "Scans 1"]);
+    // The Projects pill follows the same rule, and sits after Onboarding.
+    expect(filterPills([...items, item("proposal_follow_up"), item("onboarding_attention"), item("project_attention")]).map((p) => `${p.label} ${p.count}`)).toEqual(["All 8", "Follow-ups 2", "Drafts 1", "Deals 1", "Proposals 1", "Onboarding 1", "Projects 1", "Scans 1"]);
+    expect(filterPills(items).map((p) => p.label)).not.toContain("Projects");
+    // The Billing pill follows the same rule, and sits after Projects.
+    expect(filterPills([...items, item("project_attention"), item("billing_attention"), item("access_missing")]).map((p) => `${p.label} ${p.count}`)).toEqual(["All 8", "Follow-ups 2", "Drafts 1", "Deals 1", "Projects 1", "Billing 1", "Access 1", "Scans 1"]);
+    expect(filterPills(items).map((p) => p.label)).not.toContain("Billing");
+    // The Sites pill follows the same rule, and sits after Access.
+    expect(filterPills([...items, item("access_missing"), item("site_incident")]).map((p) => `${p.label} ${p.count}`)).toEqual(["All 7", "Follow-ups 2", "Drafts 1", "Deals 1", "Access 1", "Sites 1", "Scans 1"]);
+    expect(filterPills(items).map((p) => p.label)).not.toContain("Sites");
   });
   it("badges a follow-up as N days late (red) or due today (amber), and nothing else", () => {
     const now = at(9);
@@ -34,10 +57,10 @@ describe("Home rows", () => {
     expect(dueBadge(item("follow_up_due", "b", { due: null }), now)).toBeNull();
     expect(dueBadge(item("stalled_deal", "b", { due: "2026-10-12" }), now)).toBeNull();
   });
-  it("adds the contact date to a follow-up and the scan price to a quick scan, and leaves other reasons alone", () => {
+  it("adds the contact date to a follow-up and the scan score to a quick scan (no dollar amount: AI work is not billed per scan), and leaves other reasons alone", () => {
     expect(itemReason({ kind: "follow_up_due", reason: "Follow-up was due 3 days ago" }, { contactedAt: "2026-10-02T15:00:00Z" })).toMatch(/^Follow-up was due 3 days ago · contacted Oct [12]$/);
     expect(itemReason({ kind: "follow_up_due", reason: "R" }, { contactedAt: null })).toBe("R");
-    expect(itemReason({ kind: "promising_quick_scan", reason: "R" }, { score: 72, fullScanCostUsd: 0.0455 })).toBe("Quick scan scored 72 · full scan ≈ $0.05");
+    expect(itemReason({ kind: "promising_quick_scan", reason: "R" }, { score: 72 })).toBe("Quick scan scored 72 · full scan has no AI cost");
     expect(itemReason({ kind: "promising_quick_scan", reason: "R" }, {})).toBe("R");
     expect(itemReason({ kind: "draft_unsent", reason: "R" }, { score: 1 })).toBe("R");
   });
@@ -84,6 +107,16 @@ describe("Home numbers", () => {
     expect(v.over).toBe(false);
     expect(spendView([{ service: "claude", units: 1, est_cost_usd: 200 }], 150)).toMatchObject({ pct: 100, over: true });
     expect(spendView([], 0)).toMatchObject({ total: 0, pct: 0, over: false });
+  });
+  it("counts active fixed costs in the headline, the meter and the over state, like enforcement", () => {
+    const usage = [{ service: "claude", units: 1, est_cost_usd: 0.5 }];
+    const v = spendView(usage, 150, 7);
+    expect(v.total).toBeCloseTo(7.5, 5);
+    expect(v.pct).toBeCloseTo(5, 5);
+    expect(v.over).toBe(false);
+    expect(spendView([{ service: "claude", units: 1, est_cost_usd: 100 }], 150, 50)).toMatchObject({ total: 150, pct: 100, over: true });
+    expect(spendView([], 150, 200)).toMatchObject({ total: 200, pct: 100, over: true });
+    expect(spendView(usage, 150).total).toBe(0.5);
   });
 });
 

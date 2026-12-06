@@ -5,6 +5,13 @@ import { upsertBusiness } from "../src/worker/db/businesses";
 import { addSuppression } from "../src/worker/db/suppression";
 import { listActivity } from "../src/worker/db/activity";
 import { buildToday, parseSnooze, type TodayKind } from "../src/worker/today";
+import { createDeal, moveDeal } from "../src/worker/db/deals";
+import { createDraft, expireDue, markSent, recordView, signDocument, voidDocument } from "../src/worker/db/documents";
+import { canonicalJson, sha256Hex } from "../src/worker/documents/hash";
+import { newClientToken } from "../src/worker/documents/token";
+import { clientSig, proposal, providerSig } from "./fixtures/documents";
+import { openInvoice, seedDoc, seedDraft } from "./fixtures/billing";
+import { placeHold } from "../src/worker/db/holds";
 
 const NOW = new Date("2026-10-04T12:00:00.000Z");
 const DAY = 86_400_000;
@@ -23,7 +30,7 @@ beforeAll(async () => {
 
 // buildToday reads every lead, so each test starts from an empty set.
 beforeEach(async () => {
-  for (const t of ["activity", "drafts", "audits", "search_results", "businesses", "suppressions"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
+  for (const t of ["billing_holds", "invoices", "document_views", "document_signatures", "documents", "deals", "activity", "drafts", "audits", "search_results", "businesses", "suppressions"]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
 let searchId = "";
@@ -146,6 +153,30 @@ describe("stalled_deal", () => {
     await act(id, "snoozed", ago(1), `promising_quick_scan|${ago(-3)}`);
     await act(id, "bulk", ago(1), "tag");
     expect(await of("stalled_deal")).toHaveLength(1);
+  });
+  it("the owner's own deal work (a deal filed, a call prepped or recapped, a follow-up booked) is not contact with the prospect either", async () => {
+    const id = await lead("Still stalled too", { status: "contacted", dealValue: 700 });
+    for (const kind of ["deal_created", "deal_moved", "call_prep", "call_recap", "followup_booked"] as const) await act(id, kind, ago(1), "x");
+    expect(await of("stalled_deal")).toHaveLength(1);
+  });
+  it("the proposal's own events are not contact with the prospect (a view, a signature, a void, the deposit), but sending it is", async () => {
+    const id = await lead("Proposal quiet", { status: "contacted", dealValue: 700 });
+    for (const kind of ["proposal_viewed", "proposal_signed", "proposal_void", "deposit_paid"] as const) await act(id, kind, ago(1), "x");
+    expect(await of("stalled_deal")).toHaveLength(1);
+    await act(id, "proposal_sent", ago(1), "x");
+    expect(await of("stalled_deal")).toEqual([]);
+  });
+  it("a project or change order moving along is the owner's own work, not contact with the prospect", async () => {
+    const id = await lead("Project quiet", { status: "contacted", dealValue: 700 });
+    for (const kind of ["project_started", "project_milestone", "project_done", "change_order_sent", "change_order_signed", "change_order_paid", "change_order_void", "change_order_declined"] as const) {
+      await act(id, kind, ago(1), "x");
+    }
+    expect(await of("stalled_deal")).toHaveLength(1);
+  });
+  it("a prospect watching the video is engagement, so video_watch does un-stall a deal", async () => {
+    const id = await lead("Watched", { status: "contacted", dealValue: 700 });
+    await act(id, "video_watch", ago(1), "Watched the video audit");
+    expect(await of("stalled_deal")).toEqual([]);
   });
 });
 
@@ -435,5 +466,181 @@ describe("starred_idle", () => {
     const q = await lead("Quick", { stage: "quick" });
     await audit(q, 80);
     expect((await today()).map((i) => i.kind)).toEqual(["draft_unsent", "starred_idle", "promising_quick_scan"]);
+  });
+});
+
+describe("proposal_follow_up", () => {
+  /** A lead whose deal is at proposal_sent with a proposal sent `days` days before NOW (to expire at `expiresAt`). */
+  async function proposalLead(name: string, days: number, o: { expiresAt?: string; stage?: "proposal_sent" | "lost"; test?: boolean; website?: string } = {}) {
+    const businessId = await lead(name, { website: o.website });
+    let deal = await createDeal(env.DB, { businessId, source: "manual" });
+    for (const stage of ["recommended", "proposal_sent"] as const) deal = await moveDeal(env.DB, deal.id, stage);
+    if (o.stage && o.stage !== "proposal_sent") deal = await moveDeal(env.DB, deal.id, o.stage, { lostReason: "went quiet" });
+    const draft = await createDraft(env.DB, { dealId: deal.id, businessId, optionId: "b", content: proposal() });
+    const sentAt = ago(days), expiresAt = o.expiresAt ?? ahead(20);
+    const frozen = { ...draft.content, header: { ...draft.content.header, sentOn: sentAt, expiresOn: expiresAt } };
+    const hash = await sha256Hex(canonicalJson(frozen));
+    const doc = await markSent(env.DB, draft.id, { token: newClientToken(), content: frozen, contentSha256: hash, sentAt, expiresAt, approvalId: null, provider: providerSig(hash), test: o.test });
+    return { businessId, doc, hash };
+  }
+
+  it("a proposal sent 3 days ago and unsigned appears", async () => {
+    const p = await proposalLead("Three days", 3);
+    const [item] = await of("proposal_follow_up");
+    expect(item).toMatchObject({ id: `proposal_follow_up:${p.businessId}`, kind: "proposal_follow_up", businessId: p.businessId, businessName: "Three days", due: null, priority: 65 });
+    expect(item.reason).toBe("Proposal sent 3 days ago, not opened");
+  });
+
+  it("one sent 2 days ago does not", async () => {
+    await proposalLead("Two days", 2);
+    await proposalLead("Just short", 3 - 1 / 86_400);
+    expect(await of("proposal_follow_up")).toEqual([]);
+  });
+
+  it("a signed one does not", async () => {
+    const p = await proposalLead("Signed", 5);
+    expect(await signDocument(env.DB, p.doc.id, clientSig(p.hash), ago(1))).toBe("signed");
+    expect(await of("proposal_follow_up")).toEqual([]);
+  });
+
+  it("a voided or expired one does not", async () => {
+    const v = await proposalLead("Voided", 5);
+    await voidDocument(env.DB, v.doc.id, "wrong option");
+    await proposalLead("Expired", 5, { expiresAt: ago(1) });
+    expect(await of("proposal_follow_up")).toEqual([]); // past its expiry but not yet swept: still not shown
+    await expireDue(env.DB, NOW.toISOString());
+    expect(await of("proposal_follow_up")).toEqual([]);
+  });
+
+  it("a lost deal's proposal does not", async () => {
+    await proposalLead("Lost", 5, { stage: "lost" });
+    expect(await of("proposal_follow_up")).toEqual([]);
+  });
+
+  it("a test copy of a proposal does not", async () => {
+    await proposalLead("Test copy", 5, { test: true });
+    expect(await of("proposal_follow_up")).toEqual([]);
+  });
+
+  it("the reason says opened or not opened", async () => {
+    const opened = await proposalLead("Opened", 4);
+    await recordView(env.DB, opened.doc.id, { now: ago(3), userAgent: null });
+    await proposalLead("Unopened", 6);
+    const reasons = Object.fromEntries((await of("proposal_follow_up")).map((i) => [i.businessName, i.reason]));
+    expect(reasons).toEqual({ Opened: "Proposal sent 4 days ago, opened, not signed", Unopened: "Proposal sent 6 days ago, not opened" });
+  });
+
+  it("counts the whole days since it was sent", async () => {
+    await proposalLead("Long wait", 10.9);
+    expect((await of("proposal_follow_up"))[0].reason).toBe("Proposal sent 10 days ago, not opened");
+  });
+
+  it("ranks between a stalled deal and an unsent draft", async () => {
+    await lead("Stalled", { status: "contacted", dealValue: 1000 });
+    await draft(await lead("Drafted"), ago(3));
+    await proposalLead("Waiting", 4);
+    expect((await today()).map((i) => i.kind)).toEqual(["stalled_deal", "proposal_follow_up", "draft_unsent"]);
+  });
+
+  it("stays for a suppressed lead, like the owner's other deal work", async () => {
+    const p = await proposalLead("Blocked client", 4, { website: "https://blocked.com" });
+    await addSuppression(env.DB, { kind: "domain", value: "blocked.com", reason: "client" });
+    expect((await of("proposal_follow_up")).map((i) => i.businessId)).toEqual([p.businessId]);
+  });
+
+  it("done and snooze hide it like any other kind, and a snooze that has run out brings it back", async () => {
+    const snoozed = await proposalLead("Snoozed", 4), done = await proposalLead("Done", 4), back = await proposalLead("Back", 4);
+    expect((await post(`/api/today/proposal_follow_up/${snoozed.businessId}/snooze`, { days: 3 })).status).toBe(200);
+    expect((await post(`/api/today/proposal_follow_up/${done.businessId}/done`)).status).toBe(200);
+    await act(back.businessId, "snoozed", ago(5), `proposal_follow_up|${ago(0.5)}`);
+    expect((await of("proposal_follow_up")).map((i) => i.businessName)).toEqual(["Back"]);
+    expect((await listActivity(env.DB, done.businessId)).some((a) => a.kind === "today_done" && a.detail === "proposal_follow_up")).toBe(true);
+  });
+
+  it("a proposal event does not un-stall the deal or count as contact", async () => {
+    const id = await lead("Quiet", { status: "contacted", dealValue: 1000 });
+    await act(id, "proposal_viewed", ago(1));
+    await act(id, "proposal_void", ago(1), "SL-ABCDEF v1: expired");
+    expect((await of("stalled_deal")).map((i) => i.businessId)).toEqual([id]);
+  });
+});
+
+describe("billing_attention", () => {
+  type Seed = Awaited<ReturnType<typeof seedDoc>>;
+  const rows = () => of("billing_attention");
+  /** A sent invoice on the client: open, with a due date `dueDaysAgo` days before NOW (negative: in the future), in the booking zone. */
+  async function sent(s: Seed, dueDaysAgo: number, o: { status?: "open" | "failed" | "paid"; test?: boolean } = {}) {
+    const d = await seedDraft({ seed: s, test: o.test ?? false });
+    const inv = await openInvoice(d.invoice);
+    const due = new Date(NOW.getTime() - dueDaysAgo * DAY).toISOString().slice(0, 10);
+    await env.DB.prepare(`UPDATE invoices SET due_on = ?, status = ? WHERE id = ?`).bind(due, o.status ?? "open", inv.id).run();
+    return inv;
+  }
+
+  it("a draft invoice waiting to be proposed shows, for the client, with its own reason", async () => {
+    const s = await seedDoc();
+    await seedDraft({ seed: s });
+    const [item] = await rows();
+    expect(item).toMatchObject({ id: `billing_attention:${s.businessId}`, kind: "billing_attention", businessId: s.businessId, reason: "Invoice drafted: needs your OK to send", due: null });
+  });
+
+  it("an invoice past its due date shows how many days overdue; one not yet due, a paid one and a test one do not show", async () => {
+    const late = await seedDoc(), soon = await seedDoc(), paid = await seedDoc(), test = await seedDoc();
+    await sent(late, 6);
+    await sent(soon, -5);
+    await sent(paid, 9, { status: "paid" });
+    await sent(test, 9, { test: true });
+    expect((await rows()).map((i) => [i.businessId, i.reason])).toEqual([[late.businessId, "Invoice 6 days overdue"]]);
+  });
+
+  it("a failed payment counts from the day it failed", async () => {
+    const s = await seedDoc();
+    const inv = await sent(s, -10, { status: "failed" });
+    await env.DB.prepare(`UPDATE invoices SET failed_on = ? WHERE id = ?`).bind(new Date(NOW.getTime() - 2 * DAY).toISOString().slice(0, 10), inv.id).run();
+    expect((await rows()).map((i) => i.reason)).toEqual(["Invoice 2 days overdue"]);
+  });
+
+  it("holds one row per client, the worst state first: a hold over an overdue invoice over a draft", async () => {
+    const held = await seedDoc(), overdue = await seedDoc(), drafted = await seedDoc();
+    await seedDraft({ seed: held });
+    const heldInv = await sent(held, 20);
+    await sent(held, 3);
+    expect(await placeHold(env.DB, { businessId: held.businessId, invoiceId: heldInv.id, now: ago(2) })).toBe(true);
+    await seedDraft({ seed: overdue });
+    await sent(overdue, 6);
+    await sent(overdue, 2);
+    await seedDraft({ seed: drafted });
+    await seedDraft({ seed: drafted });
+    const items = await rows();
+    expect(items).toHaveLength(3);
+    const reason = (id: string) => items.find((i) => i.businessId === id)!.reason;
+    expect(reason(held.businessId)).toBe("Work on hold since 2 Oct");
+    expect(reason(overdue.businessId)).toBe("Invoice 6 days overdue");
+    expect(reason(drafted.businessId)).toBe("Invoice drafted: needs your OK to send");
+    // The more serious the state, the higher it sits.
+    expect(items.map((i) => i.businessId)).toEqual([held.businessId, overdue.businessId, drafted.businessId]);
+  });
+
+  it("a lifted hold and a paid invoice leave nothing to show", async () => {
+    const s = await seedDoc();
+    const inv = await sent(s, 20);
+    expect(await placeHold(env.DB, { businessId: s.businessId, invoiceId: inv.id, now: ago(2) })).toBe(true);
+    expect(await rows()).toHaveLength(1);
+    await env.DB.prepare(`UPDATE billing_holds SET lifted_at = ?, lifted_by = 'payment'`).bind(ago(0)).run();
+    await env.DB.prepare(`UPDATE invoices SET status = 'paid' WHERE id = ?`).bind(inv.id).run();
+    expect(await rows()).toEqual([]);
+  });
+
+  it("is the owner's own work, so Done hides it like any other kind", async () => {
+    const s = await seedDoc();
+    await seedDraft({ seed: s });
+    expect((await post(`/api/today/billing_attention/${s.businessId}/done`)).status).toBe(200);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("a billing row does not un-stall a deal: sending an invoice, its payment and a hold are not contact with the prospect", async () => {
+    const id = await lead("Quiet client", { status: "contacted", dealValue: 700 });
+    for (const kind of ["invoice_sent", "invoice_paid", "billing_hold_placed"] as const) await act(id, kind, ago(1), "x");
+    expect(await of("stalled_deal")).toHaveLength(1);
   });
 });

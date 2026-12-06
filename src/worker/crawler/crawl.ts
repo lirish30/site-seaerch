@@ -21,7 +21,7 @@ const MAX_BROKEN_CHECKS = 15;
 // `x.redirect` defaults to "follow"; `x.anyBody` also reads non-HTML bodies (robots.txt); `x.maxBytes` stops reading
 // after that many bytes; `x.accept` overrides the Accept header (text/html by default).
 interface GetX { redirect?: RequestRedirect; anyBody?: boolean; maxBytes?: number; accept?: string }
-async function readText(res: Response, maxBytes?: number): Promise<string> {
+export async function readText(res: Response, maxBytes?: number): Promise<string> {
   if (!maxBytes || !res.body) return res.text();
   const reader = res.body.getReader(); const dec = new TextDecoder(); let out = "", n = 0;
   while (n < maxBytes) {
@@ -248,6 +248,7 @@ export async function crawlSite(websiteUrl: string | null, o: Opts): Promise<Cra
       pastEventDates: pastEvents,
       brokenLinkCount: broken,
       platform: homeFacts.platform,
+      adTags: [...new Set(facts.flatMap((x) => x.f.adTags))].sort(),
       h1Count: homeFacts.h1Count,
       wordCount: homeFacts.wordCount,
       imageCount: homeFacts.imageCount,
@@ -287,6 +288,7 @@ function mergeFacts(raw: PageFacts, r: PageFacts): PageFacts {
     wordCount: Math.max(raw.wordCount, r.wordCount),
     externalCareers: [...new Set([...raw.externalCareers, ...r.externalCareers])],
     platform: raw.platform !== "other" ? raw.platform : r.platform,
+    adTags: [...new Set([...raw.adTags, ...r.adTags])],
     h1Count: Math.max(raw.h1Count, r.h1Count),
     hasTelLink: raw.hasTelLink || r.hasTelLink, hasPhoneNumber: raw.hasPhoneNumber || r.hasPhoneNumber,
     hasLocalBusinessSchema: raw.hasLocalBusinessSchema || r.hasLocalBusinessSchema,

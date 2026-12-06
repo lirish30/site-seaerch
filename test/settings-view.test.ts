@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartBars, criteriaRows, footerLines, monthAbbr, monthName, plural, serviceBadge, shortDate, shortPlaceId, signatureLine, sinceLabel, spendPercent, suppressionBadge, usageRows, usageTotal, usd, visibleServices } from "../src/client/settingsView";
+import { chartBars, criteriaRows, footerLines, monthAbbr, monthName, plural, serviceBadge, shortDate, shortPlaceId, signatureLine, sinceLabel, spendBreakdown, spendPercent, suppressionBadge, usageCostLabel, usageRows, usageTotal, usd, visibleServices } from "../src/client/settingsView";
 import type { Service } from "../src/client/types";
 
 const svc = (o: Partial<Service>): Service => ({ id: o.name ?? "x", key: o.name ?? "x", name: "S", category: "Websites", summary: "", deliverables: [], prerequisites: [], first_engagement: null,
@@ -44,6 +44,20 @@ describe("suppressions table", () => {
   });
 });
 
+describe("usage page spend breakdown", () => {
+  it("adds active fixed costs as their own lines so the parts add up to the enforced total", () => {
+    const rows = usageRows([{ service: "claude", units: 3, est_cost_usd: 1.5 }]);
+    const b = spendBreakdown(rows, [
+      { id: "a", name: "Hosting", monthly_usd: 5, active: 1 }, { id: "b", name: "Old tool", monthly_usd: 40, active: 0 }, { id: "c", name: "Domain", monthly_usd: 2, active: 1 },
+    ]);
+    expect(b.fixed.map((f) => [f.label, f.cost])).toEqual([["Hosting", 5], ["Domain", 2]]);
+    expect(b.variableUsd).toBeCloseTo(1.5, 5);
+    expect(b.fixedUsd).toBe(7);
+    expect(b.total).toBeCloseTo(8.5, 5);
+    expect(spendBreakdown(rows, []).total).toBeCloseTo(1.5, 5);
+  });
+});
+
 describe("usage page", () => {
   it("lists the paid services in a fixed order with zeros, and the optional one only when used", () => {
     const rows = usageRows([{ service: "claude", units: 148, est_cost_usd: 24.1 }, { service: "brightdata", units: 62, est_cost_usd: 12.4 }]);
@@ -53,6 +67,20 @@ describe("usage page", () => {
     expect(usageRows([{ service: "newthing", units: 1, est_cost_usd: 1 }]).at(-1)?.service).toBe("newthing");
     expect(usageTotal(rows)).toEqual({ calls: 210, cost: 36.5 });
     expect(usageRows([{ service: "places", units: 9, est_cost_usd: 0.3 }]).find((r) => r.service === "places")?.label).toBe("Google Maps listings (Places API)");
+  });
+  it("shows Claude as free on the subscription, but a real old cost as money", () => {
+    expect(usageCostLabel("claude", 0)).toBe("$0 (runs on your subscription)");
+    expect(usageCostLabel("claude_cro", 0)).toBe("$0 (runs on your subscription)");
+    expect(usageCostLabel("claude_agent", 0)).toBe("$0 (runs on your subscription)");
+    expect(usageCostLabel("claude", 24.1)).toBe("$24.10"); // earlier estimates from before the move are not hidden
+    expect(usageCostLabel("brightdata", 0)).toBe("$0.00");
+  });
+  it("hides zero-cost rows from earlier months and the optional Claude audit row when it cost nothing", () => {
+    const rows = usageRows([{ service: "places", units: 4, est_cost_usd: 0, month: "2026-09" }, { service: "brightdata", units: 2, est_cost_usd: 0, month: "2026-10" },
+      { service: "newthing", units: 1, est_cost_usd: 0, month: "2026-08" }, { service: "pagespeed", units: 9, est_cost_usd: 0.4, month: "2026-09" }], "2026-10");
+    expect(rows.map((r) => r.service)).toEqual(["brightdata", "claude", "browser", "pagespeed"]);
+    expect(usageRows([{ service: "claude_cro", units: 3, est_cost_usd: 0 }]).map((r) => r.service)).not.toContain("claude_cro");
+    expect(usageRows([]).map((r) => r.service)).toContain("claude"); // always listed, so the subscription line is visible
   });
   it("formats dollars and the share of the limit, uncapped", () => {
     expect(usd(41.2)).toBe("$41.20"); expect(usd(1234.5)).toBe("$1,234.50");

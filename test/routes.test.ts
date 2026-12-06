@@ -23,7 +23,7 @@ async function seedLead(o: { platform?: "wix" | null; rating?: number | null; re
   const b = await upsertBusiness(env.DB, { placeId: crypto.randomUUID(), name: "Ace", category: null, address: null, phone: null, websiteUrl: "https://ace.com", mapsUrl: null, rating: o.rating ?? null, reviewCount: o.reviewCount ?? null }, s.id);
   const a = await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: true, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
     https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-    platform: o.platform ?? null, seo_score: null, accessibility_score: null, mail_warning: null,
+    ad_tags: null, platform: o.platform ?? null, seo_score: null, accessibility_score: null, mail_warning: null,
     score: 15, offer: "seo_basics", findings: [{ code: "no_https", category: "technical", severity: "critical", points: 15, evidence: "Not secure", recommendation: "", source: "rule" }], raw_r2_key: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
   const [c] = await replaceContacts(env.DB, b.id, [{ type: "email", value: "info@ace.com", source_url: null, person_name: null, role: null, confidence: 0.7 }]);
   await insertDraft(env.DB, { business_id: b.id, audit_id: a.id, to_contact_id: c.id, recipient_reason: "r", subject: "S", body: "B", offer: "seo_basics", steering_note: null });
@@ -138,7 +138,7 @@ describe("routes", () => {
       .bind("2026-03-01T00:00:00.000Z", JSON.stringify([fnd("no_https"), fnd("slow_lcp")]), b.id).run();
     await insertAudit(env.DB, { business_id: b.id, site_status: "ok", partial: true, pagespeed_mobile: null, lcp_ms: null, cls: null, mobile_friendly: null,
       https: false, has_title: true, has_meta_description: true, has_contact_form: false, copyright_year: null, latest_content_date: null, broken_link_count: 0,
-      platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
+      ad_tags: null, platform: null, seo_score: null, accessibility_score: null, mail_warning: null,
       score: 10, offer: "seo_basics", findings: [fnd("slow_lcp") as any, fnd("no_contact_form") as any], raw_r2_key: null, health_score: null, niche: null, category_scores: {}, ai_review: null, screenshots: { desktop: null, mobile: null }, site_links: {} });
     const { changes } = await (await api(`/api/leads/${b.id}`)).json<any>();
     expect(changes.since).toBe("2026-03-01T00:00:00.000Z");
@@ -343,14 +343,11 @@ describe("routes", () => {
     expect((await api(`/api/leads/nope/report.html`)).status).toBe(404);
   });
 
-  it("google: status reports unconfigured; exports need a connection; callback is public but rejects bad state", async () => {
+  it("google: status reports unconfigured; the Drive export needs a connection; callback is public but rejects bad state", async () => {
     const st = await (await api("/api/google/status")).json<any>();
-    expect(st).toEqual({ configured: false, connected: false, email: null });
+    expect(st).toEqual({ configured: false, connected: false, email: null, calendar: false, traffic: false, profile: false });
     expect((await api("/api/google/connect")).status).toBe(501);
     const { b } = await seedLead();
-    const g = await api(`/api/leads/${b.id}/gmail-draft`, { method: "POST", body: "{}" });
-    expect(g.status).toBe(400);
-    expect((await g.json<any>()).error).toMatch(/Connect your Google account/);
     expect((await api(`/api/leads/${b.id}/drive`, { method: "POST", body: "{}" })).status).toBe(400);
     const cb = await SELF.fetch("https://x/api/google/callback?code=c&state=bad", { redirect: "manual" });
     expect(cb.status).toBe(302);
