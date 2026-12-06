@@ -195,15 +195,18 @@ export async function deleteBusiness(db: D1Database, id: string, raw?: R2Bucket)
 export async function updateLead(db: D1Database, id: string, u: {
   leadStatus?: LeadStatus; notes?: string; followUpAt?: string | null; dealValue?: number | null; websiteUrl?: string | null;
 }) {
-  if (u.followUpAt !== undefined) await db.prepare(`UPDATE businesses SET follow_up_at = ? WHERE id = ?`).bind(u.followUpAt, id).run();
-  if (u.dealValue !== undefined) await db.prepare(`UPDATE businesses SET deal_value = ? WHERE id = ?`).bind(u.dealValue, id).run();
+  // One batch = one D1 round trip, and the lead is never left half-updated if a later statement fails.
+  const stmts: D1PreparedStatement[] = [];
+  if (u.followUpAt !== undefined) stmts.push(db.prepare(`UPDATE businesses SET follow_up_at = ? WHERE id = ?`).bind(u.followUpAt, id));
+  if (u.dealValue !== undefined) stmts.push(db.prepare(`UPDATE businesses SET deal_value = ? WHERE id = ?`).bind(u.dealValue, id));
   if (u.websiteUrl !== undefined) {
     const raw = domainOf(u.websiteUrl);
     const domain = raw && !isSocialOnlyUrl(`https://${raw}/`) ? raw : null;
-    await db.prepare(`UPDATE businesses SET website_url = ?, domain = ? WHERE id = ?`).bind(u.websiteUrl, domain, id).run();
+    stmts.push(db.prepare(`UPDATE businesses SET website_url = ?, domain = ? WHERE id = ?`).bind(u.websiteUrl, domain, id));
   }
-  if (u.leadStatus) await statusStmt(db, id, u.leadStatus).run();
-  if (u.notes !== undefined) await db.prepare(`UPDATE businesses SET notes = ? WHERE id = ?`).bind(u.notes, id).run();
+  if (u.leadStatus) stmts.push(statusStmt(db, id, u.leadStatus));
+  if (u.notes !== undefined) stmts.push(db.prepare(`UPDATE businesses SET notes = ? WHERE id = ?`).bind(u.notes, id));
+  if (stmts.length) await db.batch(stmts);
   return (await getBusiness(db, id))!;
 }
 

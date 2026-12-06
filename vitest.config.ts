@@ -22,7 +22,15 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    // The Mac helper has its own Node test run (helper/vitest.config.ts); the Worker pool must not pick its tests up.
-    test: { setupFiles: ["./test/apply-migrations.ts"], exclude: [...configDefaults.exclude, "helper/**"] },
+    test: {
+      setupFiles: ["./test/apply-migrations.ts"],
+      exclude: [
+        ...configDefaults.exclude,
+        // The Mac helper has its own Node test run (helper/vitest.config.ts); the Worker pool must not pick its tests up.
+        "helper/**",
+        // .claude/worktrees holds full copies of this repo; without this every test runs 5x against stale code.
+        ".claude/**",
+      ],
+    },
   };
 });
